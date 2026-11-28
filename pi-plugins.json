@@ -299,10 +299,10 @@
   "pi-usage": {
     "strategy": "npm",
     "package": "@narumitw/pi-usage",
-    "version": "0.70.0",
-    "src": "https://registry.npmjs.org/@narumitw/pi-usage/-/pi-usage-0.70.0.tgz",
-    "hash": "sha256-Mc0ZhHzC/xee7EoeN7xUkc66msHdKNRwkv3YZ8Zur4M=",
-    "npmDepsHash": "sha256-X8cANcz450ikp9LETlwgSmAmrnaMhOl312IyAoSrvMc=",
+    "version": "0.70.4",
+    "src": "https://registry.npmjs.org/@narumitw/pi-usage/-/pi-usage-0.70.4.tgz",
+    "hash": "sha256-1PqJJFOkcAFVrxQ3PM9eYPXp4fX4RNP4iXq1U5/4uYE=",
+    "npmDepsHash": "sha256-AImpmtumk5vNQgp4+DGT7WT5ZqUgQod5iSxxuo1xvus=",
     "manifestTransform": {
       "delete": [
         "devDependencies",
