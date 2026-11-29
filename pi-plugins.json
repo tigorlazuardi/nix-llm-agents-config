@@ -166,7 +166,7 @@
     "version": "0.6.3",
     "sharedPackage": "pix-tools",
     "lockFile": "packages/pix-tools-package-lock.json",
-    "npmDepsHash": "sha256-+T82yT/VxokE+s5sI+31MPjQtLkxzKrVUaB065nJqkc=",
+    "npmDepsHash": "sha256-CQXQS4tieADWYBGEhH6Lw01Ng+NP4XqvUYjVFfY+9DA=",
     "check": "pix-tools-load"
   },
   "pix-footer": {
@@ -175,7 +175,7 @@
     "version": "0.2.19",
     "sharedPackage": "pix-tools",
     "lockFile": "packages/pix-tools-package-lock.json",
-    "npmDepsHash": "sha256-+T82yT/VxokE+s5sI+31MPjQtLkxzKrVUaB065nJqkc=",
+    "npmDepsHash": "sha256-CQXQS4tieADWYBGEhH6Lw01Ng+NP4XqvUYjVFfY+9DA=",
     "check": "pix-tools-load",
     "manifestTransform": {
       "delete": [
@@ -189,7 +189,7 @@
     "version": "3.4.0",
     "sharedPackage": "pix-tools",
     "lockFile": "packages/pix-tools-package-lock.json",
-    "npmDepsHash": "sha256-+T82yT/VxokE+s5sI+31MPjQtLkxzKrVUaB065nJqkc=",
+    "npmDepsHash": "sha256-CQXQS4tieADWYBGEhH6Lw01Ng+NP4XqvUYjVFfY+9DA=",
     "check": "pix-tools-load"
   },
   "pix-read": {
@@ -198,7 +198,7 @@
     "version": "0.4.16",
     "sharedPackage": "pix-tools",
     "lockFile": "packages/pix-tools-package-lock.json",
-    "npmDepsHash": "sha256-+T82yT/VxokE+s5sI+31MPjQtLkxzKrVUaB065nJqkc=",
+    "npmDepsHash": "sha256-CQXQS4tieADWYBGEhH6Lw01Ng+NP4XqvUYjVFfY+9DA=",
     "check": "pix-tools-load"
   },
   "pix-write": {
@@ -207,7 +207,7 @@
     "version": "0.2.19",
     "sharedPackage": "pix-tools",
     "lockFile": "packages/pix-tools-package-lock.json",
-    "npmDepsHash": "sha256-+T82yT/VxokE+s5sI+31MPjQtLkxzKrVUaB065nJqkc=",
+    "npmDepsHash": "sha256-CQXQS4tieADWYBGEhH6Lw01Ng+NP4XqvUYjVFfY+9DA=",
     "check": "pix-tools-load"
   },
   "pix-edit": {
@@ -216,7 +216,7 @@
     "version": "0.2.21",
     "sharedPackage": "pix-tools",
     "lockFile": "packages/pix-tools-package-lock.json",
-    "npmDepsHash": "sha256-+T82yT/VxokE+s5sI+31MPjQtLkxzKrVUaB065nJqkc=",
+    "npmDepsHash": "sha256-CQXQS4tieADWYBGEhH6Lw01Ng+NP4XqvUYjVFfY+9DA=",
     "check": "pix-tools-load"
   },
   "pix-ls": {
@@ -225,7 +225,7 @@
     "version": "0.3.16",
     "sharedPackage": "pix-tools",
     "lockFile": "packages/pix-tools-package-lock.json",
-    "npmDepsHash": "sha256-+T82yT/VxokE+s5sI+31MPjQtLkxzKrVUaB065nJqkc=",
+    "npmDepsHash": "sha256-CQXQS4tieADWYBGEhH6Lw01Ng+NP4XqvUYjVFfY+9DA=",
     "check": "pix-tools-load"
   },
   "pix-find": {
@@ -234,7 +234,7 @@
     "version": "0.3.15",
     "sharedPackage": "pix-tools",
     "lockFile": "packages/pix-tools-package-lock.json",
-    "npmDepsHash": "sha256-+T82yT/VxokE+s5sI+31MPjQtLkxzKrVUaB065nJqkc=",
+    "npmDepsHash": "sha256-CQXQS4tieADWYBGEhH6Lw01Ng+NP4XqvUYjVFfY+9DA=",
     "check": "pix-tools-load"
   },
   "pix-grep": {
@@ -243,7 +243,7 @@
     "version": "0.3.16",
     "sharedPackage": "pix-tools",
     "lockFile": "packages/pix-tools-package-lock.json",
-    "npmDepsHash": "sha256-+T82yT/VxokE+s5sI+31MPjQtLkxzKrVUaB065nJqkc=",
+    "npmDepsHash": "sha256-CQXQS4tieADWYBGEhH6Lw01Ng+NP4XqvUYjVFfY+9DA=",
     "check": "pix-tools-load"
   },
   "pix-sudo": {
@@ -355,10 +355,10 @@
   "pix-todo": {
     "strategy": "npm",
     "package": "@xynogen/pix-todo",
-    "version": "0.4.18",
+    "version": "0.5.0",
     "sharedPackage": "pix-tools",
     "lockFile": "packages/pix-tools-package-lock.json",
-    "npmDepsHash": "sha256-+T82yT/VxokE+s5sI+31MPjQtLkxzKrVUaB065nJqkc=",
+    "npmDepsHash": "sha256-CQXQS4tieADWYBGEhH6Lw01Ng+NP4XqvUYjVFfY+9DA=",
     "check": "pix-todo-load"
   }
 }
