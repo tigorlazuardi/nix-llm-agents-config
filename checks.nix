@@ -406,6 +406,8 @@ let
   expectedWebAccessPath = "${expectedWebAccess}/lib/node_modules/pi-web-access";
   expectedHerdrAgents = pkgs.callPackage ./packages/pi-herdr-agents.nix { };
   expectedHerdrAgentsPath = "${expectedHerdrAgents}/lib/node_modules/pi-herdr-agents";
+  expectedHcAgents = pkgs.callPackage ./packages/pi-hc-agents.nix { };
+  expectedHcAgentsPath = "${expectedHcAgents}/lib/node_modules/@johnnywu/pi-herdr-agents";
   expectedVisionHandoff = pkgs.callPackage ./packages/pi-vision-handoff.nix { };
   expectedVisionHandoffPath = "${expectedVisionHandoff}/lib/node_modules/pi-vision-handoff";
   expectedVisionHandoffConfigUpdater =
@@ -457,6 +459,7 @@ in
   rules = expectedRules;
   web-access = expectedWebAccess;
   pi-herdr-agents = expectedHerdrAgents;
+  pi-hc-agents = expectedHcAgents;
   vision-handoff = expectedVisionHandoff;
   supi-context = expectedSupiContext;
   supi-extras = expectedSupiExtras;
@@ -587,6 +590,7 @@ in
           expectedRulesPath
           expectedWebAccessPath
           expectedHerdrAgentsPath
+          expectedHcAgentsPath
           expectedVisionHandoffPath
           expectedSupiContextExtension
           expectedSupiExtrasPath
@@ -1177,6 +1181,7 @@ in
         expectedRulesPath
         expectedWebAccessPath
         expectedHerdrAgentsPath
+        expectedHcAgentsPath
         expectedVisionHandoffPath
         expectedSupiContextExtension
         expectedSupiExtrasPath
@@ -1534,7 +1539,7 @@ in
         ];
       }
       ''
-        nixfmt --check ${./flake.nix} ${./checks.nix} ${./modules/pi-coding-agent.nix} ${./modules/remote-pi-relay.nix} ${./modules/pi-coding-agent/agents.nix} ${./modules/pi-coding-agent/default-agents.nix} ${./modules/pi-coding-agent/pi-herdr-agents.nix} ${./packages/pi-diet-lsp.nix} ${./packages/pi-commandcode-provider.nix} ${./packages/pi-effort.nix} ${./packages/pi-dir-permission.nix} ${./packages/pi-timestamps.nix} ${./packages/pi-herdr.nix} ${./packages/pi-herdr-agents.nix} ${./packages/pi-herdr-sudo-task.nix} ${./packages/pi-herdr-rename.nix} ${./packages/pi-bg.nix} ${./packages/remote-pi-relay.nix} ${./packages/pi-vimmode.nix} ${./packages/pi-usage.nix} ${./packages/pi-mcp-adapter.nix} ${./packages/browser-goblin.nix} ${./packages/pix-optimizer.nix} ${./packages/pix-tools.nix} ${./packages/pix-sudo.nix} ${./packages/rpiv-ask-user-question.nix} ${./packages/pi-blackhole.nix} ${./packages/pi-sensitive-guard.nix} ${./packages/pi-prompt-template-model.nix} ${./packages/pi-rules.nix} ${./packages/pi-web-access.nix} ${./packages/pi-vision-handoff.nix} ${./packages/pi-vision-handoff-config-updater.nix} ${./packages/supi-context.nix} ${./packages/supi-extras.nix} ${./packages/toon.nix} ${./packages/pi-agent-rust.nix}
+        nixfmt --check ${./flake.nix} ${./checks.nix} ${./modules/pi-coding-agent.nix} ${./modules/remote-pi-relay.nix} ${./modules/pi-coding-agent/agents.nix} ${./modules/pi-coding-agent/default-agents.nix} ${./modules/pi-coding-agent/pi-herdr-agents.nix} ${./packages/pi-diet-lsp.nix} ${./packages/pi-commandcode-provider.nix} ${./packages/pi-effort.nix} ${./packages/pi-dir-permission.nix} ${./packages/pi-timestamps.nix} ${./packages/pi-herdr.nix} ${./packages/pi-herdr-agents.nix} ${./packages/pi-hc-agents.nix} ${./packages/pi-herdr-sudo-task.nix} ${./packages/pi-herdr-rename.nix} ${./packages/pi-bg.nix} ${./packages/remote-pi-relay.nix} ${./packages/pi-vimmode.nix} ${./packages/pi-usage.nix} ${./packages/pi-mcp-adapter.nix} ${./packages/browser-goblin.nix} ${./packages/pix-optimizer.nix} ${./packages/pix-tools.nix} ${./packages/pix-sudo.nix} ${./packages/rpiv-ask-user-question.nix} ${./packages/pi-blackhole.nix} ${./packages/pi-sensitive-guard.nix} ${./packages/pi-prompt-template-model.nix} ${./packages/pi-rules.nix} ${./packages/pi-web-access.nix} ${./packages/pi-vision-handoff.nix} ${./packages/pi-vision-handoff-config-updater.nix} ${./packages/supi-context.nix} ${./packages/supi-extras.nix} ${./packages/toon.nix} ${./packages/pi-agent-rust.nix}
         WORKFLOW=${./.github/workflows/daily-update.yml} UPDATER=${./scripts/daily-update.sh} REGISTRY=${./pi-plugins.json} CHECKS=${./checks.nix} MISSING_INTEGRITY_FIXTURE=${./tests/fixtures/npm-lock-missing-integrity.json} CONTROL_RESOLVED_FIXTURE=${./tests/fixtures/npm-lock-control-resolved.json} bash ${./tests/daily-updater-self-check.sh}
         RUNNER=${./scripts/local-update.sh} PROMPT=${./scripts/local-update-recovery.md} bash ${./tests/local-updater-self-check.sh}
         touch $out
@@ -2267,6 +2272,28 @@ in
           --list-models > pi.log 2>&1
         ! grep -E 'Extension issues|Failed to load extension|Cannot find module|Error:' pi.log
         test ! -e "$PI_CODING_AGENT_DIR/extensions/pi-vision-handoff.json"
+        touch $out
+      '';
+
+  pi-hc-agents-load =
+    pkgs.runCommandLocal "pi-hc-agents-load" { nativeBuildInputs = [ expectedPackage ]; }
+      ''
+        export HOME="$TMPDIR/home"
+        export PI_CODING_AGENT_DIR="$HOME/.pi/agent"
+        export PI_TELEMETRY=0
+        mkdir -p "$PI_CODING_AGENT_DIR"
+        hc=${expectedHcAgentsPath}
+        test -f "$hc/extensions/index.ts"
+        test -d "$hc/node_modules/@johnnywu/pi-agent-profiles"
+        grep -F '"name": "@johnnywu/pi-herdr-agents"' "$hc/package.json"
+        grep -F '"version": "${pluginLocks."pi-hc-agents".version}"' "$hc/package.json"
+        for tool in hc_subagent hc_send hc_agents hc_renew hc_read hc_stop hc_rm hc_ls; do
+          grep -rqF "name: '$tool'" "$hc/extensions"
+        done
+        pi --offline --no-extensions --no-skills --no-prompt-templates --no-context-files \
+          -e "$hc" \
+          --list-models > pi.log 2>&1
+        ! grep -E 'Extension issues|Failed to load extension|Cannot find module|Error:' pi.log
         touch $out
       '';
 

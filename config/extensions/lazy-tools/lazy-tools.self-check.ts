@@ -32,6 +32,8 @@ const paths: Record<string, string> = {
   rename_herdr_tab: "/nix/store/pi-herdr-rename/index.ts",
   browser_open: "/nix/store/browser-goblin/index.ts",
   subagent: "/nix/store/pi-herdr-agents/pi-extension/subagents/launch-tools.ts",
+  hc_subagent: "/nix/store/@johnnywu/pi-herdr-agents/extensions/hc-tools.ts",
+  hc_send: "/nix/store/@johnnywu/pi-herdr-agents/extensions/hc-tools.ts",
   subagent_cancel: "/nix/store/pi-herdr-agents/pi-extension/subagents/control-tools.ts",
   subagent_interrupt: "/nix/store/pi-herdr-agents/pi-extension/subagents/control-tools.ts",
   subagent_resume: "/nix/store/pi-herdr-agents/pi-extension/subagents/launch-tools.ts",
@@ -64,7 +66,7 @@ const paths: Record<string, string> = {
 };
 const tools = Object.entries(paths).map(([name, path]) => ({ name, description: "", sourceInfo: { path } }));
 // Eager tools: no group claims these, so they are never deferred, activated, or gated by load_tools.
-const eager = ["source_check", "mcp", "mcpScript", "dev_journal", "host_artifact", "recall", "mcp__jira__jira_get_issue", "mcp__signoz__signoz_create_alert", "mcp__neon__run_sql"];
+const eager = ["hc_subagent", "hc_send", "source_check", "mcp", "mcpScript", "dev_journal", "host_artifact", "recall", "mcp__jira__jira_get_issue", "mcp__signoz__signoz_create_alert", "mcp__neon__run_sql"];
 
 
 type Harness = {

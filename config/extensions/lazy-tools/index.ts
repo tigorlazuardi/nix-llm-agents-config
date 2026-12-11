@@ -18,6 +18,10 @@ const ALWAYS_ACTIVE = new Set(["bash", "bash_bg", "ask_user_question", "rename_h
 // agent_bg for a subagent/delegation tool and misfire it; background pi -p work goes
 // through the subagents group instead.
 const HIDDEN_TOOLS = new Set(["agent_bg"]);
+// pi-hc-agents (@johnnywu/pi-herdr-agents) path also contains "pi-herdr-agents", but its hc_* tools
+// stay eager: they register only inside an hc terminal, and hc children (no PI_SUBAGENT_ID) need
+// hc_send/hc_agents to report back without a load_tools round trip.
+const EAGER_PREFIX = "hc_";
 
 export default function (pi: ExtensionAPI) {
   // A child launched by pi-herdr-agents with a tool allowlist gets `--tools`, which
@@ -31,6 +35,7 @@ export default function (pi: ExtensionAPI) {
       .getAllTools()
       .filter((tool) =>
         !ALWAYS_ACTIVE.has(tool.name)
+        && !tool.name.startsWith(EAGER_PREFIX)
         && GROUP_MARKERS[group].some((marker) => tool.sourceInfo.path.includes(marker)))
       .map((tool) => tool.name);
   const groupOfTool = (name: string): Group | undefined => {

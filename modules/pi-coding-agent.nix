@@ -260,6 +260,7 @@ let
   rules = pinnedPkgs.callPackage ../packages/pi-rules.nix { };
   webAccess = pinnedPkgs.callPackage ../packages/pi-web-access.nix { };
   herdrAgents = pinnedPkgs.callPackage ../packages/pi-herdr-agents.nix { };
+  hcAgents = pinnedPkgs.callPackage ../packages/pi-hc-agents.nix { };
   visionHandoff = pinnedPkgs.callPackage ../packages/pi-vision-handoff.nix { };
   supiContext = pinnedPkgs.callPackage ../packages/supi-context.nix { };
   supiExtras = pinnedPkgs.callPackage ../packages/supi-extras.nix { };
@@ -398,6 +399,13 @@ let
     {
       name = "pi-herdr-agents";
       package = "${herdrAgents}/lib/node_modules/pi-herdr-agents";
+      default = true;
+    }
+    {
+      # Herdr Core (hc) subagents. Tools register only inside an hc terminal
+      # (HC_TERMINAL_ID), so this coexists with the legacy herdr plugins above.
+      name = "pi-hc-agents";
+      package = "${hcAgents}/lib/node_modules/@johnnywu/pi-herdr-agents";
       default = true;
     }
     {

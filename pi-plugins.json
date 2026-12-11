@@ -342,6 +342,23 @@
     },
     "check": "herdr-agents-load"
   },
+  "pi-hc-agents": {
+    "strategy": "npm",
+    "package": "@johnnywu/pi-herdr-agents",
+    "version": "0.13.2",
+    "src": "https://registry.npmjs.org/@johnnywu/pi-herdr-agents/-/pi-herdr-agents-0.13.2.tgz",
+    "hash": "sha256-5YFAV6HfR1jB4rCMHRe1/WcnqODISAOU0bRiajhFdVk=",
+    "lockFile": "packages/pi-hc-agents-package-lock.json",
+    "npmDepsHash": "sha256-pfdfMED2fVzvg7O9yKK4cp3nAzPxPuCPMA7FsW6hRpU=",
+    "manifestTransform": {
+      "delete": [
+        "devDependencies",
+        "peerDependencies",
+        "peerDependenciesMeta"
+      ]
+    },
+    "check": "pi-hc-agents-load"
+  },
   "pi-vision-handoff": {
     "strategy": "npm",
     "package": "pi-vision-handoff",
