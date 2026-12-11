@@ -1618,6 +1618,7 @@ in
         grep -F '"name": "pi-dir-permission"' "$dirperm/package.json"
         grep -F '"./src/index.ts"' "$dirperm/package.json"
         grep -F 'pi.registerCommand("dir-perm-add"' "$dirperm/src/index.ts"
+        grep -F '.local/state/herdr-core/' "$dirperm/src/gate.ts"
         pi --offline --no-extensions --no-skills --no-prompt-templates --no-context-files \
           -e "$dirperm" \
           --list-models > pi.log 2>&1
