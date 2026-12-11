@@ -138,6 +138,7 @@ let
   blackholePlugin = cfg.plugins.pi-blackhole;
   optimizerPlugin = cfg.plugins.pix-optimizer;
   sensitiveGuardPlugin = cfg.plugins.pi-sensitive-guard;
+  permissionSystemPlugin = cfg.plugins.pi-permission-system;
   webAccessPlugin = cfg.plugins.pi-web-access;
   visionHandoffPlugin = cfg.plugins.pi-vision-handoff;
   mkPluginOptions =
@@ -212,7 +213,7 @@ let
   dietLsp = pinnedPkgs.callPackage ../packages/pi-diet-lsp.nix { };
   commandCodeProvider = pinnedPkgs.callPackage ../packages/pi-commandcode-provider.nix { };
   effort = pinnedPkgs.callPackage ../packages/pi-effort.nix { };
-  dirPermission = pinnedPkgs.callPackage ../packages/pi-dir-permission.nix { };
+  permissionSystem = pinnedPkgs.callPackage ../packages/pi-permission-system.nix { };
   timestamps = pinnedPkgs.callPackage ../packages/pi-timestamps.nix { };
   piHerdr = pinnedPkgs.callPackage ../packages/pi-herdr.nix { };
   herdrSudoTask = pinnedPkgs.callPackage ../packages/pi-herdr-sudo-task.nix { };
@@ -289,8 +290,8 @@ let
       default = true;
     }
     {
-      name = "pi-dir-permission";
-      package = "${dirPermission}/lib/node_modules/pi-dir-permission";
+      name = "pi-permission-system";
+      package = "${permissionSystem}/lib/node_modules/@gotgenes/pi-permission-system";
       default = true;
     }
     {
@@ -508,6 +509,17 @@ let
     // mcpPlugin.settings;
   }
   // lib.optionalAttrs (renderedMcpServers != { }) { mcpServers = renderedMcpServers; };
+  # Everything is allowed except paths outside the working directory, which ask
+  # unless listed. ponytail: external_directory only; add other surfaces when needed.
+  permissionSystemConfigFile = jsonFormat.generate "pi-permission-system-config.json" {
+    permission = {
+      "*" = "allow";
+      external_directory = {
+        "*" = "ask";
+      }
+      // lib.genAttrs permissionSystemPlugin.settings.allowedExternalDirectories (_: "allow");
+    };
+  };
   optimizerStateFile = jsonFormat.generate "pix-optimizer.json" {
     inherit (optimizerPlugin.settings) caveman ponytail;
     rtk = if optimizerPlugin.settings.rtk then "on" else "off";
@@ -812,6 +824,19 @@ in
             default = [ ];
             description = "Dropper fallback chain used when the primary fails or cools down.";
           };
+        };
+
+        pi-permission-system.settings.allowedExternalDirectories = lib.mkOption {
+          type = lib.types.listOf lib.types.str;
+          default = [
+            "/tmp/*"
+            "~/.pi/agent/*"
+            "~/.local/state/herdr-core/*/files/*"
+          ];
+          description = ''
+            Wildcard patterns for paths outside the working directory that never
+            ask. `*` is greedy and crosses `/`; `~` expands.
+          '';
         };
 
         pi-sensitive-guard.settings = {
@@ -1131,6 +1156,11 @@ in
       "${cfg.configDir}/optimizer.json" = lib.mkIf optimizerPlugin.enable {
         source = optimizerStateFile;
       };
+      "${cfg.configDir}/extensions/pi-permission-system/config.json" =
+        lib.mkIf permissionSystemPlugin.enable
+          {
+            source = permissionSystemConfigFile;
+          };
       "${cfg.configDir}/pi-blackhole/pi-blackhole-config.json" = lib.mkIf blackholePlugin.enable {
         source = blackholeConfigFile;
       };

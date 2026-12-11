@@ -104,13 +104,21 @@
     "hash": "sha256-m4AssLpv+/u3J0cFtCC8OXx836/AH4yyab0Y2mD6/iE=",
     "check": "pi-effort-load"
   },
-  "pi-dir-permission": {
+  "pi-permission-system": {
     "strategy": "npm",
-    "package": "pi-dir-permission",
-    "version": "0.1.0",
-    "src": "https://registry.npmjs.org/pi-dir-permission/-/pi-dir-permission-0.1.0.tgz",
-    "hash": "sha256-TgHKNzclu3RkMSrpOgmh2WWr275/d1mGG77Gn1r6ME4=",
-    "check": "pi-dir-permission-load"
+    "package": "@gotgenes/pi-permission-system",
+    "version": "51.0.0",
+    "src": "https://registry.npmjs.org/@gotgenes/pi-permission-system/-/pi-permission-system-51.0.0.tgz",
+    "hash": "sha256-MxUCt7MUc511xkSvxy6GwBRZaygs3ygB5WQP00JJai8=",
+    "manifestTransform": {
+      "delete": [
+        "devDependencies",
+        "peerDependencies"
+      ]
+    },
+    "lockFile": "packages/pi-permission-system-package-lock.json",
+    "npmDepsHash": "sha256-ny0b5qLK0vNrvIIqCcpmzwkleB6BjlmxOosZnbuupHI=",
+    "check": "pi-permission-system-load"
   },
   "pi-herdr": {
     "strategy": "npm",

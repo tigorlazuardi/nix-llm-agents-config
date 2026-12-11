@@ -337,8 +337,8 @@ let
   expectedCommandCodeProviderPath = "${expectedCommandCodeProvider}/lib/node_modules/pi-commandcode-provider";
   expectedEffort = pkgs.callPackage ./packages/pi-effort.nix { };
   expectedEffortPath = "${expectedEffort}/lib/node_modules/@nehlis/pi-effort";
-  expectedDirPermission = pkgs.callPackage ./packages/pi-dir-permission.nix { };
-  expectedDirPermissionPath = "${expectedDirPermission}/lib/node_modules/pi-dir-permission";
+  expectedPermissionSystem = pkgs.callPackage ./packages/pi-permission-system.nix { };
+  expectedPermissionSystemPath = "${expectedPermissionSystem}/lib/node_modules/@gotgenes/pi-permission-system";
   expectedTimestamps = pkgs.callPackage ./packages/pi-timestamps.nix { };
   expectedTimestampsPath = "${expectedTimestamps}/lib/node_modules/pi-timestamps";
   expectedPiHerdr = pkgs.callPackage ./packages/pi-herdr.nix { };
@@ -438,7 +438,7 @@ in
   diet-lsp = expectedDietLsp;
   command-code = expectedCommandCodeProvider;
   pi-effort = expectedEffort;
-  pi-dir-permission = expectedDirPermission;
+  pi-permission-system = expectedPermissionSystem;
   pi-timestamps = expectedTimestamps;
   pi-herdr = expectedPiHerdr;
   pi-herdr-sudo-task = expectedHerdrSudoTask;
@@ -569,7 +569,7 @@ in
         packages = [
           expectedCommandCodeProviderPath
           expectedEffortPath
-          expectedDirPermissionPath
+          expectedPermissionSystemPath
           expectedTimestampsPath
           expectedPiHerdrPath
           expectedPixSudoPath
@@ -1162,7 +1162,7 @@ in
       settingsOverridden.config.programs.pi-coding-agent.settings.packages == [
         expectedCommandCodeProviderPath
         expectedEffortPath
-        expectedDirPermissionPath
+        expectedPermissionSystemPath
         expectedTimestampsPath
         expectedPiHerdrPath
         expectedPixSudoPath
@@ -1539,7 +1539,7 @@ in
         ];
       }
       ''
-        nixfmt --check ${./flake.nix} ${./checks.nix} ${./modules/pi-coding-agent.nix} ${./modules/remote-pi-relay.nix} ${./modules/pi-coding-agent/agents.nix} ${./modules/pi-coding-agent/default-agents.nix} ${./modules/pi-coding-agent/pi-herdr-agents.nix} ${./packages/pi-diet-lsp.nix} ${./packages/pi-commandcode-provider.nix} ${./packages/pi-effort.nix} ${./packages/pi-dir-permission.nix} ${./packages/pi-timestamps.nix} ${./packages/pi-herdr.nix} ${./packages/pi-herdr-agents.nix} ${./packages/pi-hc-agents.nix} ${./packages/pi-herdr-sudo-task.nix} ${./packages/pi-herdr-rename.nix} ${./packages/pi-bg.nix} ${./packages/remote-pi-relay.nix} ${./packages/pi-vimmode.nix} ${./packages/pi-usage.nix} ${./packages/pi-mcp-adapter.nix} ${./packages/browser-goblin.nix} ${./packages/pix-optimizer.nix} ${./packages/pix-tools.nix} ${./packages/pix-sudo.nix} ${./packages/rpiv-ask-user-question.nix} ${./packages/pi-blackhole.nix} ${./packages/pi-sensitive-guard.nix} ${./packages/pi-prompt-template-model.nix} ${./packages/pi-rules.nix} ${./packages/pi-web-access.nix} ${./packages/pi-vision-handoff.nix} ${./packages/pi-vision-handoff-config-updater.nix} ${./packages/supi-context.nix} ${./packages/supi-extras.nix} ${./packages/toon.nix} ${./packages/pi-agent-rust.nix}
+        nixfmt --check ${./flake.nix} ${./checks.nix} ${./modules/pi-coding-agent.nix} ${./modules/remote-pi-relay.nix} ${./modules/pi-coding-agent/agents.nix} ${./modules/pi-coding-agent/default-agents.nix} ${./modules/pi-coding-agent/pi-herdr-agents.nix} ${./packages/pi-diet-lsp.nix} ${./packages/pi-commandcode-provider.nix} ${./packages/pi-effort.nix} ${./packages/pi-permission-system.nix} ${./packages/pi-timestamps.nix} ${./packages/pi-herdr.nix} ${./packages/pi-herdr-agents.nix} ${./packages/pi-hc-agents.nix} ${./packages/pi-herdr-sudo-task.nix} ${./packages/pi-herdr-rename.nix} ${./packages/pi-bg.nix} ${./packages/remote-pi-relay.nix} ${./packages/pi-vimmode.nix} ${./packages/pi-usage.nix} ${./packages/pi-mcp-adapter.nix} ${./packages/browser-goblin.nix} ${./packages/pix-optimizer.nix} ${./packages/pix-tools.nix} ${./packages/pix-sudo.nix} ${./packages/rpiv-ask-user-question.nix} ${./packages/pi-blackhole.nix} ${./packages/pi-sensitive-guard.nix} ${./packages/pi-prompt-template-model.nix} ${./packages/pi-rules.nix} ${./packages/pi-web-access.nix} ${./packages/pi-vision-handoff.nix} ${./packages/pi-vision-handoff-config-updater.nix} ${./packages/supi-context.nix} ${./packages/supi-extras.nix} ${./packages/toon.nix} ${./packages/pi-agent-rust.nix}
         WORKFLOW=${./.github/workflows/daily-update.yml} UPDATER=${./scripts/daily-update.sh} REGISTRY=${./pi-plugins.json} CHECKS=${./checks.nix} MISSING_INTEGRITY_FIXTURE=${./tests/fixtures/npm-lock-missing-integrity.json} CONTROL_RESOLVED_FIXTURE=${./tests/fixtures/npm-lock-control-resolved.json} bash ${./tests/daily-updater-self-check.sh}
         RUNNER=${./scripts/local-update.sh} PROMPT=${./scripts/local-update-recovery.md} bash ${./tests/local-updater-self-check.sh}
         touch $out
@@ -1604,23 +1604,22 @@ in
         touch $out
       '';
 
-  pi-dir-permission-load =
-    pkgs.runCommandLocal "pi-dir-permission-load" { nativeBuildInputs = [ expectedPackage ]; }
+  pi-permission-system-load =
+    pkgs.runCommandLocal "pi-permission-system-load" { nativeBuildInputs = [ expectedPackage ]; }
       ''
         export HOME="$TMPDIR/home"
         export PI_CODING_AGENT_DIR="$HOME/.pi/agent"
         export PI_TELEMETRY=0
         mkdir -p "$PI_CODING_AGENT_DIR"
-        dirperm=${expectedDirPermissionPath}
-        test -f "$dirperm/package.json"
-        test -f "$dirperm/src/index.ts"
-        test ! -e "$dirperm/node_modules"
-        grep -F '"name": "pi-dir-permission"' "$dirperm/package.json"
-        grep -F '"./src/index.ts"' "$dirperm/package.json"
-        grep -F 'pi.registerCommand("dir-perm-add"' "$dirperm/src/index.ts"
-        grep -F '.local/state/herdr-core/' "$dirperm/src/gate.ts"
+        perm=${expectedPermissionSystemPath}
+        test -f "$perm/package.json"
+        test -f "$perm/src/index.ts"
+        test -f "$perm/node_modules/tree-sitter-bash/tree-sitter-bash.wasm"
+        test -f "$perm/node_modules/web-tree-sitter/web-tree-sitter.wasm"
+        grep -F '"name": "@gotgenes/pi-permission-system"' "$perm/package.json"
+        grep -F '"version": "${pluginLocks."pi-permission-system".version}"' "$perm/package.json"
         pi --offline --no-extensions --no-skills --no-prompt-templates --no-context-files \
-          -e "$dirperm" \
+          -e "$perm" \
           --list-models > pi.log 2>&1
         ! grep -E 'Extension issues|Failed to load extension|Cannot find module|Error:' pi.log
         touch $out
