@@ -832,6 +832,7 @@ in
             "/tmp/*"
             "~/.pi/agent/*"
             "~/.local/state/herdr-core/*/files/*"
+            "~/.cargo/registry/src/*"
           ];
           description = ''
             Wildcard patterns for paths outside the working directory that never
