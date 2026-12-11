@@ -40,6 +40,7 @@ let
   darwinEvaluation = builtins.tryEval darwin.config.home.activationPackage.drvPath;
   disabled = evaluate { programs.pi-coding-agent.enable = false; };
   localUpdaterEnabled = evaluate { programs.pi-coding-agent.localUpdater.enable = true; };
+  dirGuardDisabled = evaluate { programs.pi-coding-agent.dirGuard.enable = false; };
   watchdogDisabled = evaluate { programs.pi-coding-agent.watchdog.enable = false; };
   watchdogEnabled = evaluate { programs.pi-coding-agent.watchdog.enable = true; };
   watchdogMaxParallel = evaluate { programs.pi-coding-agent.watchdog.maxParallel = 2; };
@@ -337,8 +338,6 @@ let
   expectedCommandCodeProviderPath = "${expectedCommandCodeProvider}/lib/node_modules/pi-commandcode-provider";
   expectedEffort = pkgs.callPackage ./packages/pi-effort.nix { };
   expectedEffortPath = "${expectedEffort}/lib/node_modules/@nehlis/pi-effort";
-  expectedPermissionSystem = pkgs.callPackage ./packages/pi-permission-system.nix { };
-  expectedPermissionSystemPath = "${expectedPermissionSystem}/lib/node_modules/@gotgenes/pi-permission-system";
   expectedTimestamps = pkgs.callPackage ./packages/pi-timestamps.nix { };
   expectedTimestampsPath = "${expectedTimestamps}/lib/node_modules/pi-timestamps";
   expectedPiHerdr = pkgs.callPackage ./packages/pi-herdr.nix { };
@@ -438,7 +437,6 @@ in
   diet-lsp = expectedDietLsp;
   command-code = expectedCommandCodeProvider;
   pi-effort = expectedEffort;
-  pi-permission-system = expectedPermissionSystem;
   pi-timestamps = expectedTimestamps;
   pi-herdr = expectedPiHerdr;
   pi-herdr-sudo-task = expectedHerdrSudoTask;
@@ -569,7 +567,6 @@ in
         packages = [
           expectedCommandCodeProviderPath
           expectedEffortPath
-          expectedPermissionSystemPath
           expectedTimestampsPath
           expectedPiHerdrPath
           expectedPixSudoPath
@@ -810,6 +807,22 @@ in
       == ./config/extensions/no-until-loop;
     assert
       default.config.home.file."${default.config.programs.pi-coding-agent.configDir}/extensions/no-until-loop".force;
+    assert
+      default.config.programs.pi-coding-agent.extensions.dir-guard == ./config/extensions/dir-guard;
+    assert
+      default.config.home.file."${default.config.programs.pi-coding-agent.configDir}/extensions/dir-guard".force;
+    assert builtins.elem "/nix/store/*" default.config.programs.pi-coding-agent.dirGuard.allowedPaths;
+    assert
+      default.config.home.file."${default.config.programs.pi-coding-agent.configDir}/dir-guard.json".source
+      == (pkgs.formats.json { }).generate "dir-guard.json" {
+        allow = default.config.programs.pi-coding-agent.dirGuard.allowedPaths;
+      };
+    assert !(dirGuardDisabled.config.programs.pi-coding-agent.extensions or { } ? dir-guard);
+    assert
+      !(
+        dirGuardDisabled.config.home.file
+          ? "${dirGuardDisabled.config.programs.pi-coding-agent.configDir}/dir-guard.json"
+      );
     assert
       default.config.programs.pi-coding-agent.extensions.glossary-loader
       == ./config/extensions/glossary-loader;
@@ -1162,7 +1175,6 @@ in
       settingsOverridden.config.programs.pi-coding-agent.settings.packages == [
         expectedCommandCodeProviderPath
         expectedEffortPath
-        expectedPermissionSystemPath
         expectedTimestampsPath
         expectedPiHerdrPath
         expectedPixSudoPath
@@ -1502,6 +1514,30 @@ in
         touch $out
       '';
 
+  dir-guard =
+    pkgs.runCommandLocal "pi-dir-guard"
+      {
+        nativeBuildInputs = [
+          expectedPackage
+          pkgs.nodejs_22
+        ];
+      }
+      ''
+        export HOME="$TMPDIR/home"
+        export PI_CODING_AGENT_DIR="$HOME/.pi/agent"
+        export PI_TELEMETRY=0
+        mkdir -p "$PI_CODING_AGENT_DIR"
+        cp -R ${./config/extensions/dir-guard} dir-guard
+        chmod -R u+w dir-guard
+        node --experimental-strip-types dir-guard/dir-guard.self-check.ts
+
+        pi --offline --no-extensions --no-skills --no-prompt-templates --no-context-files \
+          -e ${./config/extensions/dir-guard}/index.ts \
+          --list-models > pi.log 2>&1
+        ! grep -E 'Extension issues|Failed to load extension|Cannot find module|Error:' pi.log
+        touch $out
+      '';
+
   no-until-loop =
     pkgs.runCommandLocal "pi-no-until-loop"
       {
@@ -1539,7 +1575,7 @@ in
         ];
       }
       ''
-        nixfmt --check ${./flake.nix} ${./checks.nix} ${./modules/pi-coding-agent.nix} ${./modules/remote-pi-relay.nix} ${./modules/pi-coding-agent/agents.nix} ${./modules/pi-coding-agent/default-agents.nix} ${./modules/pi-coding-agent/pi-herdr-agents.nix} ${./packages/pi-diet-lsp.nix} ${./packages/pi-commandcode-provider.nix} ${./packages/pi-effort.nix} ${./packages/pi-permission-system.nix} ${./packages/pi-timestamps.nix} ${./packages/pi-herdr.nix} ${./packages/pi-herdr-agents.nix} ${./packages/pi-hc-agents.nix} ${./packages/pi-herdr-sudo-task.nix} ${./packages/pi-herdr-rename.nix} ${./packages/pi-bg.nix} ${./packages/remote-pi-relay.nix} ${./packages/pi-vimmode.nix} ${./packages/pi-usage.nix} ${./packages/pi-mcp-adapter.nix} ${./packages/browser-goblin.nix} ${./packages/pix-optimizer.nix} ${./packages/pix-tools.nix} ${./packages/pix-sudo.nix} ${./packages/rpiv-ask-user-question.nix} ${./packages/pi-blackhole.nix} ${./packages/pi-sensitive-guard.nix} ${./packages/pi-prompt-template-model.nix} ${./packages/pi-rules.nix} ${./packages/pi-web-access.nix} ${./packages/pi-vision-handoff.nix} ${./packages/pi-vision-handoff-config-updater.nix} ${./packages/supi-context.nix} ${./packages/supi-extras.nix} ${./packages/toon.nix} ${./packages/pi-agent-rust.nix}
+        nixfmt --check ${./flake.nix} ${./checks.nix} ${./modules/pi-coding-agent.nix} ${./modules/remote-pi-relay.nix} ${./modules/pi-coding-agent/agents.nix} ${./modules/pi-coding-agent/default-agents.nix} ${./modules/pi-coding-agent/pi-herdr-agents.nix} ${./packages/pi-diet-lsp.nix} ${./packages/pi-commandcode-provider.nix} ${./packages/pi-effort.nix} ${./packages/pi-timestamps.nix} ${./packages/pi-herdr.nix} ${./packages/pi-herdr-agents.nix} ${./packages/pi-hc-agents.nix} ${./packages/pi-herdr-sudo-task.nix} ${./packages/pi-herdr-rename.nix} ${./packages/pi-bg.nix} ${./packages/remote-pi-relay.nix} ${./packages/pi-vimmode.nix} ${./packages/pi-usage.nix} ${./packages/pi-mcp-adapter.nix} ${./packages/browser-goblin.nix} ${./packages/pix-optimizer.nix} ${./packages/pix-tools.nix} ${./packages/pix-sudo.nix} ${./packages/rpiv-ask-user-question.nix} ${./packages/pi-blackhole.nix} ${./packages/pi-sensitive-guard.nix} ${./packages/pi-prompt-template-model.nix} ${./packages/pi-rules.nix} ${./packages/pi-web-access.nix} ${./packages/pi-vision-handoff.nix} ${./packages/pi-vision-handoff-config-updater.nix} ${./packages/supi-context.nix} ${./packages/supi-extras.nix} ${./packages/toon.nix} ${./packages/pi-agent-rust.nix}
         WORKFLOW=${./.github/workflows/daily-update.yml} UPDATER=${./scripts/daily-update.sh} REGISTRY=${./pi-plugins.json} CHECKS=${./checks.nix} MISSING_INTEGRITY_FIXTURE=${./tests/fixtures/npm-lock-missing-integrity.json} CONTROL_RESOLVED_FIXTURE=${./tests/fixtures/npm-lock-control-resolved.json} bash ${./tests/daily-updater-self-check.sh}
         RUNNER=${./scripts/local-update.sh} PROMPT=${./scripts/local-update-recovery.md} bash ${./tests/local-updater-self-check.sh}
         touch $out
@@ -1599,27 +1635,6 @@ in
         grep -F 'pi.setThinkingLevel(requested)' "$effort/extensions/effort.ts"
         pi --offline --no-extensions --no-skills --no-prompt-templates --no-context-files \
           -e "$effort" \
-          --list-models > pi.log 2>&1
-        ! grep -E 'Extension issues|Failed to load extension|Cannot find module|Error:' pi.log
-        touch $out
-      '';
-
-  pi-permission-system-load =
-    pkgs.runCommandLocal "pi-permission-system-load" { nativeBuildInputs = [ expectedPackage ]; }
-      ''
-        export HOME="$TMPDIR/home"
-        export PI_CODING_AGENT_DIR="$HOME/.pi/agent"
-        export PI_TELEMETRY=0
-        mkdir -p "$PI_CODING_AGENT_DIR"
-        perm=${expectedPermissionSystemPath}
-        test -f "$perm/package.json"
-        test -f "$perm/src/index.ts"
-        test -f "$perm/node_modules/tree-sitter-bash/tree-sitter-bash.wasm"
-        test -f "$perm/node_modules/web-tree-sitter/web-tree-sitter.wasm"
-        grep -F '"name": "@gotgenes/pi-permission-system"' "$perm/package.json"
-        grep -F '"version": "${pluginLocks."pi-permission-system".version}"' "$perm/package.json"
-        pi --offline --no-extensions --no-skills --no-prompt-templates --no-context-files \
-          -e "$perm" \
           --list-models > pi.log 2>&1
         ! grep -E 'Extension issues|Failed to load extension|Cannot find module|Error:' pi.log
         touch $out

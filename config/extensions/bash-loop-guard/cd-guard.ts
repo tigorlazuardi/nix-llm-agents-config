@@ -125,33 +125,21 @@ function agentDir(): string {
 }
 
 /**
- * `external_directory` allow patterns from pi-permission-system's global
- * config.json / config.local.json (same single source the plugin gates with).
- * ponytail: global files only, plain JSON; read project config / JSONC when a
- * second consumer needs it. Unreadable or malformed files yield no patterns.
+ * Allow patterns from `<agentDir>/dir-guard.json` (`{"allow": [...]}`), the
+ * same list the dir-guard extension gates the file tools with. Deployed
+ * extension dirs cannot import each other, so this reader is duplicated; keep
+ * in sync with dir-guard/index.ts. Absent or malformed file: no patterns.
  */
 export function readAllowedPatterns(dir = agentDir()): string[] {
-	const patterns: string[] = [];
-	for (const name of ["config.json", "config.local.json"]) {
-		try {
-			const file = join(dir, "extensions", "pi-permission-system", name);
-			const rules = JSON.parse(readFileSync(file, "utf8"))?.permission?.external_directory;
-			if (rules && typeof rules === "object") {
-				for (const [pattern, action] of Object.entries(rules)) {
-					if (action === "allow") patterns.push(pattern);
-				}
-			}
-		} catch {
-			// absent or malformed: no extra allowances
-		}
+	try {
+		const allow = JSON.parse(readFileSync(join(dir, "dir-guard.json"), "utf8"))?.allow;
+		return Array.isArray(allow) ? allow.filter((p): p is string => typeof p === "string") : [];
+	} catch {
+		return [];
 	}
-	return patterns;
 }
 
-/**
- * Plugin wildcard semantics: `*` is greedy and crosses `/`, leading `~` expands.
- * A directory also matches as `dir/` so `/nix/store/*` covers `cd /nix/store`.
- */
+/** `*` is greedy and crosses `/`; leading `~` expands. `dir/*` also allows `dir`. */
 export function matchesAllowed(patterns: readonly string[], target: string, home = homedir()): boolean {
 	return patterns.some((pattern) => {
 		const expanded = pattern === "~" || pattern.startsWith("~/") ? home + pattern.slice(1) : pattern;

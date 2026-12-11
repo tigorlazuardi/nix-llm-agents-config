@@ -18,8 +18,8 @@ import { baselineRoots, cdTargets, isInside, matchesAllowed, readAllowedPatterns
  *  4. `tail -f/-F` — unbounded stream follower; live streams belong in the
  *     monitor tool, finite reads use plain tail.
  *
- *  5. `cd`/`pushd` to a literal path outside cwd/tmp/agent dir/pi-permission-system
- *     external_directory allow patterns — prompts allow-once / allow-session / deny (cd-guard.ts; basic,
+ *  5. `cd`/`pushd` to a literal path outside cwd/tmp/agent dir/dir-guard allow
+ *     patterns — prompts allow-once / allow-session / deny (cd-guard.ts; basic,
  *     not a sandbox: `$var` targets, `git -C`, absolute paths in other
  *     commands are not detected).
  *
@@ -307,7 +307,7 @@ async function checkCd(command: string, ctx: PromptContext, granted: Set<string>
 				block: true,
 				reason:
 					`Blocked: bash cd/pushd to ${target} leaves the allowed directories and no one can be asked in this run. ` +
-					"Use paths inside the repo, or add the path to external_directory in the pi-permission-system config.",
+					"Use paths inside the repo, or add the path to dirGuard.allowedPaths.",
 			};
 		}
 		const once = "Allow once, this call only";

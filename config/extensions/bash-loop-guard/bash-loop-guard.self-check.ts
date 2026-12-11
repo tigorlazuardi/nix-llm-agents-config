@@ -256,18 +256,11 @@ assert.equal((await bashCall(`cd ${outside}/nested`))?.block, undefined);
 assert.equal((await bashCall(`cd ${outside}/nested/deeper`))?.block, undefined);
 assert.equal(prompts.length, 1);
 
-// Allow patterns from pi-permission-system's external_directory are honoured.
+// Allow patterns from dir-guard.json are honoured.
 {
 	const agent = join(workspace, "agent");
-	mkdirSync(join(agent, "extensions", "pi-permission-system"), { recursive: true });
-	writeFileSync(
-		join(agent, "extensions", "pi-permission-system", "config.json"),
-		JSON.stringify({
-			permission: {
-				external_directory: { "*": "ask", "/etc/*": "allow", "~/.cdguard-nope/*": "deny" },
-			},
-		}),
-	);
+	mkdirSync(agent, { recursive: true });
+	writeFileSync(join(agent, "dir-guard.json"), JSON.stringify({ allow: ["/etc/*"] }));
 	const savedAgentDir = process.env.PI_CODING_AGENT_DIR;
 	process.env.PI_CODING_AGENT_DIR = agent;
 	answer = "Deny";
@@ -276,7 +269,7 @@ assert.equal(prompts.length, 1);
 		assert.equal((await bashCall(command))?.block, undefined, `blocked: ${command}`);
 		assert.equal(prompts.length, 0, `prompted: ${command}`);
 	}
-	// A deny pattern and the "*" ask catch-all grant nothing.
+	// Paths matching no pattern still prompt.
 	prompts.length = 0;
 	assert.equal((await bashCall(`cd ${outside}`))?.block, true);
 	assert.equal(prompts.length, 1);
