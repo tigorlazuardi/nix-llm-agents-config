@@ -1,4 +1,4 @@
-import { realpathSync } from "node:fs";
+import { readFileSync, realpathSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 
@@ -115,26 +115,51 @@ export function cdTargets(body: unknown, cwd: string, home = homedir()): string[
 	return targets;
 }
 
-/** Baseline roots matching pi-dir-permission: workspace, temp dir, agent dir. */
+/** Baseline roots: workspace, temp dir, agent dir. */
 export function baselineRoots(cwd: string): string[] {
-	const agentDir = process.env.PI_CODING_AGENT_DIR ?? join(homedir(), ".pi", "agent");
-	return [cwd, tmpdir(), agentDir].map((p) => realpathOrNearest(resolve(p)));
+	return [cwd, tmpdir(), agentDir()].map((p) => realpathOrNearest(resolve(p)));
+}
+
+function agentDir(): string {
+	return process.env.PI_CODING_AGENT_DIR ?? join(homedir(), ".pi", "agent");
 }
 
 /**
- * Directories already granted by pi-dir-permission. It stores them as the last
- * `dir-permission:grants` custom entry on the branch; reading that avoids a
- * second prompt for a directory the user already allowed.
+ * `external_directory` allow patterns from pi-permission-system's global
+ * config.json / config.local.json (same single source the plugin gates with).
+ * ponytail: global files only, plain JSON; read project config / JSONC when a
+ * second consumer needs it. Unreadable or malformed files yield no patterns.
  */
-export function readDirPermissionGrants(entries: readonly unknown[]): string[] {
-	for (let i = entries.length - 1; i >= 0; i--) {
-		const entry = entries[i] as { type?: string; customType?: string; data?: { dirs?: unknown } };
-		if (entry?.type !== "custom" || entry.customType !== "dir-permission:grants") continue;
-		const dirs = entry.data?.dirs;
-		if (!Array.isArray(dirs)) continue;
-		return dirs
-			.map((d) => (d as { absolutePath?: unknown })?.absolutePath)
-			.filter((p): p is string => typeof p === "string" && isAbsolute(p));
+export function readAllowedPatterns(dir = agentDir()): string[] {
+	const patterns: string[] = [];
+	for (const name of ["config.json", "config.local.json"]) {
+		try {
+			const file = join(dir, "extensions", "pi-permission-system", name);
+			const rules = JSON.parse(readFileSync(file, "utf8"))?.permission?.external_directory;
+			if (rules && typeof rules === "object") {
+				for (const [pattern, action] of Object.entries(rules)) {
+					if (action === "allow") patterns.push(pattern);
+				}
+			}
+		} catch {
+			// absent or malformed: no extra allowances
+		}
 	}
-	return [];
+	return patterns;
+}
+
+/**
+ * Plugin wildcard semantics: `*` is greedy and crosses `/`, leading `~` expands.
+ * A directory also matches as `dir/` so `/nix/store/*` covers `cd /nix/store`.
+ */
+export function matchesAllowed(patterns: readonly string[], target: string, home = homedir()): boolean {
+	return patterns.some((pattern) => {
+		const expanded = pattern === "~" || pattern.startsWith("~/") ? home + pattern.slice(1) : pattern;
+		const source = expanded
+			.split("*")
+			.map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
+			.join(".*");
+		const regex = new RegExp(`^${source}$`, "s");
+		return regex.test(target) || regex.test(`${target}/`);
+	});
 }

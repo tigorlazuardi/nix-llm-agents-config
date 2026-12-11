@@ -830,6 +830,7 @@ in
           type = lib.types.listOf lib.types.str;
           default = [
             "/tmp/*"
+            "/nix/store/*"
             "~/.pi/agent/*"
             "~/.local/state/herdr-core/*/files/*"
             "~/.cargo/registry/src/*"

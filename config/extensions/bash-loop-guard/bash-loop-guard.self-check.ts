@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
+import { matchesAllowed } from "./cd-guard.ts";
 import bashLoopGuard, { findUntilLoop, inspectCommand } from "./index.ts";
 
 // --- until-loops are always blocked (rule 1) --------------------------------
@@ -150,7 +151,7 @@ process.env.TMPDIR = join(workspace, "tmp");
 const outside = mkdtempSync(join(homedir(), ".cdguard-out-"));
 const prompts: string[] = [];
 let answer: string | undefined = "Deny";
-let branch: unknown[] = [];
+const branch: unknown[] = [];
 const ctx = (hasUI = true): Ctx => ({
 	cwd: workspace,
 	hasUI,
@@ -255,22 +256,36 @@ assert.equal((await bashCall(`cd ${outside}/nested`))?.block, undefined);
 assert.equal((await bashCall(`cd ${outside}/nested/deeper`))?.block, undefined);
 assert.equal(prompts.length, 1);
 
-// Grants made through pi-dir-permission are honoured (fresh handler = fresh memory).
+// Allow patterns from pi-permission-system's external_directory are honoured.
 {
-	let h2: Handler | undefined;
-	bashLoopGuard({
-		on: (e: string, fn: never) => {
-			if (e === "tool_call") h2 = fn as Handler;
-		},
-	} as never);
-	branch = [
-		{ type: "custom", customType: "dir-permission:grants", data: { dirs: [{ absolutePath: "/etc", label: "etc" }] } },
-	];
+	const agent = join(workspace, "agent");
+	mkdirSync(join(agent, "extensions", "pi-permission-system"), { recursive: true });
+	writeFileSync(
+		join(agent, "extensions", "pi-permission-system", "config.json"),
+		JSON.stringify({
+			permission: {
+				external_directory: { "*": "ask", "/etc/*": "allow", "~/.cdguard-nope/*": "deny" },
+			},
+		}),
+	);
+	const savedAgentDir = process.env.PI_CODING_AGENT_DIR;
+	process.env.PI_CODING_AGENT_DIR = agent;
 	answer = "Deny";
+	for (const command of ["cd /etc", "cd /etc/ssl", "pushd /etc"]) {
+		prompts.length = 0;
+		assert.equal((await bashCall(command))?.block, undefined, `blocked: ${command}`);
+		assert.equal(prompts.length, 0, `prompted: ${command}`);
+	}
+	// A deny pattern and the "*" ask catch-all grant nothing.
 	prompts.length = 0;
-	assert.equal((await h2!({ toolName: "bash", input: { command: "cd /etc" } }, ctx()))?.block, undefined);
-	assert.equal(prompts.length, 0);
-	branch = [];
+	assert.equal((await bashCall(`cd ${outside}`))?.block, true);
+	assert.equal(prompts.length, 1);
+	assert.equal(matchesAllowed(["/nix/store/*"], "/nix/store/abc-x/lib"), true);
+	assert.equal(matchesAllowed(["/nix/store/*"], "/nix/storefoo"), false);
+	assert.equal(matchesAllowed(["~/.local/state/herdr-core/*/files/*"], `${homedir()}/.local/state/herdr-core/default/files/t1z`), true);
+	assert.equal(matchesAllowed(["~/.local/state/herdr-core/*/files/*"], `${homedir()}/.ssh`), false);
+	if (savedAgentDir === undefined) delete process.env.PI_CODING_AGENT_DIR;
+	else process.env.PI_CODING_AGENT_DIR = savedAgentDir;
 }
 
 // No UI: blocks without asking.

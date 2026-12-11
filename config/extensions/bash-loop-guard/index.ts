@@ -1,5 +1,5 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { baselineRoots, cdTargets, isInside, readDirPermissionGrants } from "./cd-guard.ts";
+import { baselineRoots, cdTargets, isInside, matchesAllowed, readAllowedPatterns } from "./cd-guard.ts";
 
 /**
  * Bash AST gate: block bash tool calls whose command can hang forever.
@@ -18,8 +18,8 @@ import { baselineRoots, cdTargets, isInside, readDirPermissionGrants } from "./c
  *  4. `tail -f/-F` — unbounded stream follower; live streams belong in the
  *     monitor tool, finite reads use plain tail.
  *
- *  5. `cd`/`pushd` to a literal path outside cwd/tmp/agent dir/legacy pi-dir-permission
- *     grants — prompts allow-once / allow-session / deny (cd-guard.ts; basic,
+ *  5. `cd`/`pushd` to a literal path outside cwd/tmp/agent dir/pi-permission-system
+ *     external_directory allow patterns — prompts allow-once / allow-session / deny (cd-guard.ts; basic,
  *     not a sandbox: `$var` targets, `git -C`, absolute paths in other
  *     commands are not detected).
  *
@@ -297,17 +297,17 @@ async function checkCd(command: string, ctx: PromptContext, granted: Set<string>
 	}
 	const roots = [
 		...baselineRoots(ctx.cwd),
-		...readDirPermissionGrants(ctx.sessionManager.getBranch()),
 		...granted,
 	];
+	const allowed = readAllowedPatterns();
 	for (const target of targets) {
-		if (roots.some((root) => isInside(root, target))) continue;
+		if (roots.some((root) => isInside(root, target)) || matchesAllowed(allowed, target)) continue;
 		if (!ctx.hasUI) {
 			return {
 				block: true,
 				reason:
 					`Blocked: bash cd/pushd to ${target} leaves the allowed directories and no one can be asked in this run. ` +
-					"Use paths inside the repo, or ask the user to allow the path in pi-permission-system external_directory.",
+					"Use paths inside the repo, or add the path to external_directory in the pi-permission-system config.",
 			};
 		}
 		const once = "Allow once, this call only";
