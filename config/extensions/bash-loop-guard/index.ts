@@ -1,4 +1,5 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { baselineRoots, cdTargets, isInside, readDirPermissionGrants } from "./cd-guard.ts";
 
 /**
  * Bash AST gate: block bash tool calls whose command can hang forever.
@@ -16,6 +17,11 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
  *     assignment updating a variable that appears in the condition);
  *  4. `tail -f/-F` — unbounded stream follower; live streams belong in the
  *     monitor tool, finite reads use plain tail.
+ *
+ *  5. `cd`/`pushd` to a literal path outside cwd/tmp/agent dir/pi-dir-permission
+ *     grants — prompts allow-once / allow-session / deny (cd-guard.ts; basic,
+ *     not a sandbox: `$var` targets, `git -C`, absolute paths in other
+ *     commands are not detected).
  *
  * ponytail: guards `bash` and `bash_bg` only; extends when another tool
  * misbehaves. No command denylist yet — add when a concrete command list
@@ -270,8 +276,61 @@ const blockReason = (finding: BashLoopFinding): string => {
 	}
 };
 
+type PromptContext = {
+	cwd: string;
+	hasUI: boolean;
+	ui: { select(title: string, options: string[]): Promise<string | undefined> };
+	sessionManager: { getBranch(): readonly unknown[] };
+};
+
+/**
+ * cd/pushd escape check: first destination outside baseline + granted dirs
+ * asks the user. ponytail: session grants kept in memory only; promote to
+ * session entries when a second consumer needs them.
+ */
+async function checkCd(command: string, ctx: PromptContext, granted: Set<string>) {
+	let targets: string[];
+	try {
+		targets = cdTargets((await parseCommand(command)).ast.body, ctx.cwd);
+	} catch {
+		return; // fail open: parser trouble must not take the session down
+	}
+	const roots = [
+		...baselineRoots(ctx.cwd),
+		...readDirPermissionGrants(ctx.sessionManager.getBranch()),
+		...granted,
+	];
+	for (const target of targets) {
+		if (roots.some((root) => isInside(root, target))) continue;
+		if (!ctx.hasUI) {
+			return {
+				block: true,
+				reason:
+					`Blocked: bash cd/pushd to ${target} leaves the allowed directories and no one can be asked in this run. ` +
+					"Use paths inside the repo, or ask the user to grant access with /dir-perm-add <path>.",
+			};
+		}
+		const once = "Allow once, this call only";
+		const session = `Allow ${target} for this session`;
+		const choice = await ctx.ui.select(
+			`bash wants to cd into ${target}, outside the allowed directories`,
+			[once, session, "Deny"],
+		);
+		if (choice === session) granted.add(target);
+		else if (choice !== once) {
+			return {
+				block: true,
+				reason:
+					`Blocked: the user declined cd to ${target} (outside allowed directories). ` +
+					"Do not retry; stay inside the repo or ask the user what to do instead.",
+			};
+		}
+	}
+}
+
 export default function (pi: ExtensionAPI) {
-	pi.on("tool_call", async (event) => {
+	const granted = new Set<string>();
+	pi.on("tool_call", async (event, ctx) => {
 		if (!BASH_TOOLS.has(event.toolName)) return;
 		const command = (event.input as { command?: unknown } | undefined)?.command;
 		if (typeof command !== "string") return;
@@ -284,7 +343,7 @@ export default function (pi: ExtensionAPI) {
 			console.error?.("[bash-loop-guard] inspect failed", error);
 			return;
 		}
-		if (!finding.blocked) return;
-		return { block: true, reason: blockReason(finding) };
+		if (finding.blocked) return { block: true, reason: blockReason(finding) };
+		return checkCd(command, ctx as unknown as PromptContext, granted);
 	});
 }

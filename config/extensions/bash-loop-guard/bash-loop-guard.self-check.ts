@@ -1,4 +1,7 @@
 import assert from "node:assert/strict";
+import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { homedir, tmpdir } from "node:os";
+import { join } from "node:path";
 import bashLoopGuard, { findUntilLoop, inspectCommand } from "./index.ts";
 
 // --- until-loops are always blocked (rule 1) --------------------------------
@@ -125,7 +128,13 @@ assert.equal(findUntilLoop("sleep 5"), null);
 
 // --- Handler: harness the extension, gate only bash/bash_bg -----------------
 type ToolCallResult = { block: boolean; reason?: string } | undefined;
-type Handler = (event: { toolName: string; input: unknown }) => Promise<ToolCallResult>;
+type Ctx = {
+	cwd: string;
+	hasUI: boolean;
+	ui: { select(title: string, options: string[]): Promise<string | undefined> };
+	sessionManager: { getBranch(): unknown[] };
+};
+type Handler = (event: { toolName: string; input: unknown }, ctx: Ctx) => Promise<ToolCallResult>;
 let handler: Handler | undefined;
 bashLoopGuard({
 	on(event: string, h: never) {
@@ -134,8 +143,27 @@ bashLoopGuard({
 } as never);
 assert(handler);
 
-const bashCall = (command: string) => handler!({ toolName: "bash", input: { command } });
-const bgCall = (command: string) => handler!({ toolName: "bash_bg", input: { command } });
+const workspace = mkdtempSync(join(homedir(), ".cdguard-ws-"));
+// Detach the temp baseline from HOME (nix sandbox puts HOME under TMPDIR).
+mkdirSync(join(workspace, "tmp"));
+process.env.TMPDIR = join(workspace, "tmp");
+const outside = mkdtempSync(join(homedir(), ".cdguard-out-"));
+const prompts: string[] = [];
+let answer: string | undefined = "Deny";
+let branch: unknown[] = [];
+const ctx = (hasUI = true): Ctx => ({
+	cwd: workspace,
+	hasUI,
+	ui: {
+		async select(title, options) {
+			prompts.push(title);
+			return answer === "session" ? options[1] : answer === "once" ? options[0] : answer;
+		},
+	},
+	sessionManager: { getBranch: () => branch },
+});
+const bashCall = (command: string) => handler!({ toolName: "bash", input: { command } }, ctx());
+const bgCall = (command: string) => handler!({ toolName: "bash_bg", input: { command } }, ctx());
 
 const untilBlocked = await bashCall("until grep -q ready log; do sleep 1; done");
 assert.equal(untilBlocked?.block, true);
@@ -163,11 +191,103 @@ assert.equal((await bgCall("until x; do :; done"))?.block, true);
 
 // Non-bash tools pass even with loop text.
 assert.equal(
-	(await handler!({ toolName: "monitor", input: { command: "until x; do :; done" } }))?.block,
+	(await handler!({ toolName: "monitor", input: { command: "until x; do :; done" } }, ctx()))?.block,
 	undefined,
 );
 // Missing/malformed input passes (own tool's problem, not this gate).
-assert.equal((await handler!({ toolName: "bash", input: {} }))?.block, undefined);
-assert.equal((await handler!({ toolName: "bash", input: { command: 42 } }))?.block, undefined);
+assert.equal((await handler!({ toolName: "bash", input: {} }, ctx()))?.block, undefined);
+assert.equal((await handler!({ toolName: "bash", input: { command: 42 } }, ctx()))?.block, undefined);
 
+// --- cd/pushd escape prompts (rule 5) ---------------------------------------
+mkdirSync(join(workspace, "sub"));
+const expectNoPrompt = async (command: string) => {
+	prompts.length = 0;
+	assert.equal((await bashCall(command))?.block, undefined, `blocked: ${command}`);
+	assert.equal(prompts.length, 0, `prompted: ${command}`);
+};
+for (const command of [
+	"cd sub && ls",
+	"cd ./sub; cd ..",
+	`cd ${workspace}/sub`,
+	`cd ${tmpdir()}`,
+	"cd $SOMEVAR",
+	"cd $(mktemp -d)",
+	"cd -",
+	"pushd",
+	'echo "cd /etc"',
+	"ls ../..",
+	"cd sub && cd ..",
+]) {
+	await expectNoPrompt(command);
+}
+
+for (const command of [
+	"cd ..",
+	"cd /etc && ls",
+	`cd ${outside}`,
+	"cd ~",
+	"cd",
+	'cd "$HOME/.ssh"',
+	"cd -P -- /etc",
+	"pushd /etc",
+	"(cd /etc; ls)",
+	"cd sub && cd ../..",
+]) {
+	prompts.length = 0;
+	answer = "Deny";
+	const denied = await bashCall(command);
+	assert.equal(denied?.block, true, `missed cd escape: ${command}`);
+	assert.match(denied?.reason ?? "", /declined/);
+	assert.equal(prompts.length, 1, `prompt count: ${command}`);
+}
+
+// Allow once: passes, next call prompts again.
+answer = "once";
+prompts.length = 0;
+assert.equal((await bashCall(`cd ${outside}`))?.block, undefined);
+assert.equal((await bashCall(`cd ${outside}`))?.block, undefined);
+assert.equal(prompts.length, 2);
+
+// Allow session: prompts once, then remembered (same handler instance).
+answer = "session";
+prompts.length = 0;
+assert.equal((await bashCall(`cd ${outside}/nested`))?.block, undefined);
+assert.equal((await bashCall(`cd ${outside}/nested/deeper`))?.block, undefined);
+assert.equal(prompts.length, 1);
+
+// Grants made through pi-dir-permission are honoured (fresh handler = fresh memory).
+{
+	let h2: Handler | undefined;
+	bashLoopGuard({
+		on: (e: string, fn: never) => {
+			if (e === "tool_call") h2 = fn as Handler;
+		},
+	} as never);
+	branch = [
+		{ type: "custom", customType: "dir-permission:grants", data: { dirs: [{ absolutePath: "/etc", label: "etc" }] } },
+	];
+	answer = "Deny";
+	prompts.length = 0;
+	assert.equal((await h2!({ toolName: "bash", input: { command: "cd /etc" } }, ctx()))?.block, undefined);
+	assert.equal(prompts.length, 0);
+	branch = [];
+}
+
+// No UI: blocks without asking.
+{
+	prompts.length = 0;
+	const r = await handler!({ toolName: "bash", input: { command: "cd /etc" } }, ctx(false));
+	assert.equal(r?.block, true);
+	assert.match(r?.reason ?? "", /no one can be asked/);
+	assert.equal(prompts.length, 0);
+}
+
+// bash_bg is covered too; other tools are not.
+answer = "Deny";
+assert.equal((await bgCall("cd /etc"))?.block, true);
+assert.equal((await handler!({ toolName: "read", input: { command: "cd /etc" } }, ctx()))?.block, undefined);
+
+rmSync(workspace, { recursive: true, force: true });
+rmSync(outside, { recursive: true, force: true });
 console.log("bash-loop-guard self-check passed");
+

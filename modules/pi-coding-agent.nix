@@ -212,6 +212,7 @@ let
   dietLsp = pinnedPkgs.callPackage ../packages/pi-diet-lsp.nix { };
   commandCodeProvider = pinnedPkgs.callPackage ../packages/pi-commandcode-provider.nix { };
   effort = pinnedPkgs.callPackage ../packages/pi-effort.nix { };
+  dirPermission = pinnedPkgs.callPackage ../packages/pi-dir-permission.nix { };
   timestamps = pinnedPkgs.callPackage ../packages/pi-timestamps.nix { };
   piHerdr = pinnedPkgs.callPackage ../packages/pi-herdr.nix { };
   herdrSudoTask = pinnedPkgs.callPackage ../packages/pi-herdr-sudo-task.nix { };
@@ -284,6 +285,11 @@ let
     {
       name = "pi-effort";
       package = "${effort}/lib/node_modules/@nehlis/pi-effort";
+      default = true;
+    }
+    {
+      name = "pi-dir-permission";
+      package = "${dirPermission}/lib/node_modules/pi-dir-permission";
       default = true;
     }
     {
