@@ -13,7 +13,7 @@
  * Semantics locked by the design:
  *  - Esc/abort moves a running phase to PAUSED; PAUSED only leaves via `resume`
  *    (EVENT_PHASES in `transition` makes every other event a no-op there).
- *  - Child sessions (PI_SUBAGENT_ID set): the factory registers nothing — no
+ *  - Child sessions (PI_SUBAGENT_ID set or --hc-agent-profile on argv): the factory registers nothing — no
  *    listeners, no commands, no timers.
  *  - The queue is an extension-held, tracker-agnostic ticket tree the model
  *    declares (watchdog_target) and keeps in sync (watchdog_complete/handoff/sync);
@@ -194,7 +194,7 @@ export const SYNC_REMINDER =
 
 /** Enforced by prompt only (no hook): a spawn without `agent` falls to the default model + high thinking and burns quota. ponytail: prompt-level; add a tool_call block if models keep ignoring it. */
 export const ROLE_MODEL_RULE =
-	"Every child spawn (subagent spawn, resume, replacement) MUST set `agent` to the role that fits its job: `implementer` for implementation or fix rounds, `standards-reviewer` for the standards/quick review, `deep-reviewer` for the spec/deep review. Each role already carries its own model alias and thinking level, so never spawn without `agent`, never use the default/main model, and never override `model` or `thinking` by hand.";
+	"Every child spawn (`hc_subagent`) MUST set `agent` to the role that fits its job: `implementer` for implementation or fix rounds, `standards-reviewer` for the standards/quick review, `deep-reviewer` for the spec/deep review. Each role already carries its own model alias and thinking level, so never spawn without `agent`, never use the default/main model, and never override `model` or `thinking` by hand. `hc_renew` reuses the finished child's agent and model.";
 
 const TICKET_STATES: readonly TicketState[] = ["open", "done", "limbo"];
 
@@ -311,10 +311,12 @@ export function armRefusal(pickable: number, queueOk: boolean): string | null {
 
 /**
  * Child sessions never run the watchdog: no timers, no nudges, no state.
- * Callers no-op when this returns true.
+ * Callers no-op when this returns true. hc children carry the --hc-agent-profile
+ * launch flag instead of an environment marker; legacy pi-herdr-agents children
+ * set PI_SUBAGENT_ID.
  */
-export function isChildSession(env: Record<string, string | undefined>): boolean {
-	return Boolean(env.PI_SUBAGENT_ID);
+export function isChildSession(env: Record<string, string | undefined>, argv: readonly string[] = process.argv): boolean {
+	return Boolean(env.PI_SUBAGENT_ID) || argv.includes("--hc-agent-profile");
 }
 
 // --- Provider error classification ---------------------------------------------
@@ -457,8 +459,8 @@ export function targetToolGate(childSession: boolean, discovering: boolean): Too
 	return { ok: true };
 }
 
-export const SUBAGENT_SPAWN_TOOLS = ["subagent", "subagent_resume"] as const;
-/** pi-herdr-agents surfaces new or resumed running children via these tools.
+export const SUBAGENT_SPAWN_TOOLS = ["hc_subagent", "hc_renew"] as const;
+/** pi-hc-agents launches new children with hc_subagent and reuses a finished child with hc_renew.
  *  ponytail: fragile pairing — a session restart drops armed counts while
  *  panes keep running; count drifts after a restart until every child exits. */
 export function isSubagentSpawnTool(toolName: string): boolean {
@@ -494,15 +496,15 @@ export function spawnGate(active: boolean, live: number, reserved: number, max: 
 	if (!active || live + reserved < max) return { block: false };
 	return {
 		block: true,
-		reason: `drain-watchdog: ${live + reserved} of ${max} child sessions already running (RAM limit). Do not spawn more; wait for a child to finish (its subagent_result wakes you), then spawn the next pipeline step.`,
+		reason: `drain-watchdog: ${live + reserved} of ${max} child sessions already running (RAM limit). Do not spawn more; wait for a child to finish (its hc_send report wakes you), then spawn the next pipeline step.`,
 	};
 }
 
-/** Child completion arrives in the main session as a `subagent_result` steer.
- *  `subagent_status`/`subagent_ping` steers arrive mid-run and must NOT be
- *  counted as completion. */
+/** Child reports and automatic notices arrive in the main session as an `hc-message`
+ *  custom message whose details name the sender address; only senders in the live
+ *  child map count as completion. */
 export function isSubagentCompletionNotice(customType: unknown): boolean {
-	return customType === "subagent_result";
+	return customType === "hc-message";
 }
 
 /**
@@ -535,7 +537,7 @@ export function buildChildCheckText(p: { target: string | null; children: number
 	const target = p.target === null ? "the accepted tickets" : p.target;
 	return [
 		`drain-watchdog: unattended run on ${target}; you have been idle for over ${CHILD_CHECK_IDLE_MS / 60_000} minutes with ${p.children} child session(s) running.`,
-		"Check the status of every running subagent now (subagent status tools or their herdr panes). Handle each: a finished child's result advances its ticket pipeline at once; a stuck, errored, or silent child gets a steer, a resume, or a fresh replacement (stay within PARALLEL_WIDTH); a healthy child needs nothing. Do not ask the user and do not implement tickets yourself. When every child is healthy and nothing else is actionable, end your turn.",
+		"Check the status of every running subagent now (hc_agents/hc_read or their herdr panes). Handle each: a finished child's result advances its ticket pipeline at once; a stuck, errored, or silent child gets a steer, a resume, or a fresh replacement (stay within PARALLEL_WIDTH); a healthy child needs nothing. Do not ask the user and do not implement tickets yourself. When every child is healthy and nothing else is actionable, end your turn.",
 		ROLE_MODEL_RULE,
 		SYNC_REMINDER,
 	].join("\n");
@@ -1132,7 +1134,10 @@ export default function watchdogExtension(pi: ExtensionAPI) {
 	let widgetTimer: Timer | null = null;
 	let uiPromptDepth = 0;
 	let childCount = 0;
-	const reservedSpawns = new Set<string>();
+	type ChildMeta = { agent: string | undefined; name: string | undefined };
+	const reservedSpawns = new Map<string, ChildMeta & { startedAt: number }>();
+	const childMeta = new Map<string, ChildMeta>();
+	const liveChildren = new Map<string, ChildMeta & { startedAt: number }>();
 	const hostMaxParallel = readMaxLiveChildren(process.env);
 	// Live cap for this run: host default until the operator overrides it (/watchdog parallel <n>).
 	let maxParallel = hostMaxParallel;
@@ -1256,7 +1261,7 @@ export default function watchdogExtension(pi: ExtensionAPI) {
 
 	// Flicker fix: Pi's ui.setWidget does delete+set on its widget Map, so every call moves the
 	// widget to the END of the order and rebuilds the container. Two widgets doing that every
-	// second (this one and pi-herdr-agents') leapfrog each other. So install ONE live
+	// second (this one and the hc plugin's) leapfrog each other. So install ONE live
 	// component per visible stretch and only ask the TUI to repaint it afterwards.
 	// ponytail: fixed to one component; add a second only when another watchdog widget exists.
 	let widgetLines: string[] | null = null;
@@ -1337,6 +1342,7 @@ export default function watchdogExtension(pi: ExtensionAPI) {
 		idleSinceMs = progressSinceMs = Date.now();
 		childCount = 0;
 		reservedSpawns.clear();
+		liveChildren.clear();
 		persist();
 		audit("armed", { target, pickable, tickets: tickets.length });
 		startLoop();
@@ -1490,6 +1496,7 @@ export default function watchdogExtension(pi: ExtensionAPI) {
 		clearTimers();
 		childCount = 0;
 		reservedSpawns.clear();
+		liveChildren.clear();
 		readyDeclared = false;
 		prepTarget = null;
 		prepTickets = [];
@@ -1573,6 +1580,7 @@ export default function watchdogExtension(pi: ExtensionAPI) {
 				clearTimers();
 				childCount = 0;
 				reservedSpawns.clear();
+				liveChildren.clear();
 				notify("drain-watchdog: off");
 				refreshWidget();
 				return;
@@ -1835,6 +1843,7 @@ export default function watchdogExtension(pi: ExtensionAPI) {
 		clearTimers();
 		childCount = 0;
 		reservedSpawns.clear();
+		liveChildren.clear();
 		uiPromptDepth = 0;
 		prepTarget = null;
 		prepTickets = [];
@@ -1934,16 +1943,41 @@ export default function watchdogExtension(pi: ExtensionAPI) {
 		bumpIdle();
 	});
 
-	// pi-herdr-agents runs children as separate pi processes that steer their
-	// completion in; the known fallback (observation) is tool_call minus the
-	// subagent_result completion steers. Counts restart at 0 on session_start.
-	// Count on tool_result, not tool_call: a spawn that errors (e.g. unsupported thinking
-	// level) never yields a subagent_result, so counting at call time left a phantom child
-	// that blocked every nudge.
+	// pi-hc-agents runs children as separate pi processes that report back with
+	// hc_send; the known fallback (observation) is tool_call minus matched
+	// hc-message reports. Counts restart at 0 on session_start.
+	// Count on tool_result, not tool_call: a spawn that errors (e.g. unknown agent)
+	// never yields a report, so counting at call time left a phantom child that
+	// blocked every nudge. The child's terminal address from the spawn result keys
+	// its later hc-message reports for completion and split detection.
+	const toolResultChildAddress = (event: { content?: readonly unknown[]; details?: unknown }): string | undefined => {
+		const details = event.details as { terminal?: { address?: unknown } } | undefined;
+		if (typeof details?.terminal?.address === "string") return details.terminal.address;
+		const content = event.content as readonly { type?: unknown; text?: unknown }[] | undefined;
+		const textPart = content?.find((part) => part.type === "text" && typeof part.text === "string") as { text: string } | undefined;
+		if (!textPart) return undefined;
+		try {
+			const parsed = JSON.parse(textPart.text) as { terminal?: { address?: unknown } };
+			return typeof parsed.terminal?.address === "string" ? parsed.terminal.address : undefined;
+		} catch {
+			return undefined;
+		}
+	};
 	pi.on("tool_result", (event) => {
 		if (!isSubagentSpawnTool(event.toolName)) return;
+		const reservation = reservedSpawns.get(event.toolCallId);
 		reservedSpawns.delete(event.toolCallId);
-		if (!event.isError) childCount++;
+		if (event.isError) return;
+		childCount++;
+		const address = toolResultChildAddress(event);
+		if (address === undefined || reservation === undefined) return;
+		const previous = childMeta.get(address);
+		const meta: ChildMeta = {
+			agent: reservation.agent ?? previous?.agent,
+			name: previous?.name ?? reservation.name,
+		};
+		childMeta.set(address, meta);
+		liveChildren.set(address, { ...meta, startedAt: reservation.startedAt });
 	});
 
 	// Semaphore: reserve a slot at tool_call (sibling calls of one message are preflighted
@@ -1955,7 +1989,12 @@ export default function watchdogExtension(pi: ExtensionAPI) {
 			audit("spawn-blocked", { tool: event.toolName, children: childCount, reserved: reservedSpawns.size });
 			return { block: true, reason: g.reason };
 		}
-		reservedSpawns.add(event.toolCallId);
+		const input = event.input as { agent?: unknown; name?: unknown; target?: unknown } | undefined;
+		reservedSpawns.set(event.toolCallId, {
+			agent: typeof input?.agent === "string" ? input.agent : undefined,
+			name: typeof input?.name === "string" ? input.name : typeof input?.target === "string" ? input.target : undefined,
+			startedAt: Date.now(),
+		});
 	});
 	// A call that ends without a tool_result (aborted) must not leak its slot.
 	pi.on("tool_execution_end", (event) => {
@@ -1964,18 +2003,26 @@ export default function watchdogExtension(pi: ExtensionAPI) {
 
 	pi.on("message_end", (event) => {
 		const customType = (event.message as { customType?: unknown }).customType;
-		if (isSubagentCompletionNotice(customType)) {
+		if (!isSubagentCompletionNotice(customType)) return;
+		const msg = event.message as { content?: unknown; details?: { hcMessages?: unknown } };
+		const senders = Array.isArray(msg.details?.hcMessages)
+			? msg.details.hcMessages.map((entry) => (entry && typeof entry === "object" ? (entry as { from?: unknown }).from : undefined))
+			: [];
+		for (const from of senders) {
+			if (typeof from !== "string") continue;
+			const child = liveChildren.get(from);
+			if (child === undefined) continue;
+			liveChildren.delete(from);
 			childCount = Math.max(0, childCount - 1);
 			progressSinceMs = Date.now();
-			// A completion steer is progress; the run stays live (nextAllowedAt reset).
+			// A child report is progress; the run stays live (nextAllowedAt reset).
 			apply(transition(state, { type: "progress" }, Date.now()), "child-completion");
-			// Too slow and FAIL: steer the orchestrator to split the ticket. Not a nudge (own trigger per result).
-			const msg = event.message as { content?: unknown; details?: { name?: unknown; agent?: unknown; elapsed?: unknown } };
-			const d = msg.details ?? {};
-			if (state.phase === "armed" && shouldSplit(d.agent, d.elapsed, msg.content)) {
-				const child = typeof d.name === "string" ? d.name : "?";
-				audit("split-trigger", { child, agent: d.agent, elapsedS: d.elapsed });
-				deliver(NUDGE_MESSAGE_TYPE, buildSplitText({ target: runTarget, child, agent: String(d.agent), elapsedS: Number(d.elapsed) }));
+			// Too slow and FAIL: steer the orchestrator to split the ticket. Not a nudge (own trigger per report).
+			const elapsed = (Date.now() - child.startedAt) / 1000;
+			if (state.phase === "armed" && shouldSplit(child.agent, elapsed, msg.content)) {
+				const childName = child.name ?? from;
+				audit("split-trigger", { child: childName, agent: child.agent, elapsedS: elapsed });
+				deliver(NUDGE_MESSAGE_TYPE, buildSplitText({ target: runTarget, child: childName, agent: String(child.agent), elapsedS: elapsed }));
 			}
 		}
 	});

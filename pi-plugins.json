@@ -320,20 +320,6 @@
     "hash": "sha256-ZKKKEBvLSij2vHJ9zJa4CwUkQYjYUMXh3hiPhl7sKlI=",
     "check": "pi-timestamps-load"
   },
-  "pi-herdr-agents": {
-    "strategy": "npm",
-    "package": "pi-herdr-agents",
-    "version": "3.7.2",
-    "src": "https://registry.npmjs.org/pi-herdr-agents/-/pi-herdr-agents-3.7.2.tgz",
-    "hash": "sha256-zrbtZqmXoedAY2OIs7Jy1w58yK0p+pyg3GOVnxhYZRc=",
-    "manifestTransform": {
-      "delete": [
-        "devDependencies",
-        "peerDependencies"
-      ]
-    },
-    "check": "herdr-agents-load"
-  },
   "pi-hc-agents": {
     "strategy": "npm",
     "package": "@johnnywu/pi-herdr-agents",

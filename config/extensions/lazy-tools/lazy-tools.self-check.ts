@@ -1,26 +1,17 @@
 import assert from "node:assert/strict";
 import lazyTools from "./index.ts";
-// A real subagent child inherits PI_SUBAGENT_ID; the parent assertions below need
-// the clean parent environment, so stay deterministic about it.
+// A real subagent child either inherits PI_SUBAGENT_ID or carries the hc launch flag;
+// the parent assertions below need the clean parent environment, so stay deterministic.
 const ambientSubagentId = process.env.PI_SUBAGENT_ID;
 delete process.env.PI_SUBAGENT_ID;
 
-type Group = "browser" | "subagents" | "herdr" | "sudo";
+const hcFlagIndex = process.argv.indexOf("--hc-agent-profile");
+if (hcFlagIndex !== -1) process.argv.splice(hcFlagIndex, 2);
+
+type Group = "browser" | "herdr" | "sudo";
 const core = ["read", "bash", "bash_bg", "agent_bg", "jobs", "monitor", "ask_user_question", "rename_herdr_tab", "todo", "agent_send", "list_peers", "web_search", "fetch_content", "get_search_content"];
 const grouped: Record<Group, string[]> = {
   browser: ["browser_open"],
-  subagents: [
-    "subagent",
-    "subagent_cancel",
-    "subagent_interrupt",
-    "subagent_resume",
-    "subagent_send",
-    "subagent_stop",
-    "subagents_list",
-    "subagents_write_task_models",
-    "worktree_list",
-    "worktree_remove",
-  ],
   herdr: ["herdr_layout"],
   sudo: ["sudo_run"],
 };
@@ -31,18 +22,8 @@ const paths: Record<string, string> = {
   ask_user_question: "/nix/store/@juicesharp/rpiv-ask-user-question/src/index.ts",
   rename_herdr_tab: "/nix/store/pi-herdr-rename/index.ts",
   browser_open: "/nix/store/browser-goblin/index.ts",
-  subagent: "/nix/store/pi-herdr-agents/pi-extension/subagents/launch-tools.ts",
   hc_subagent: "/nix/store/@johnnywu/pi-herdr-agents/extensions/hc-tools.ts",
   hc_send: "/nix/store/@johnnywu/pi-herdr-agents/extensions/hc-tools.ts",
-  subagent_cancel: "/nix/store/pi-herdr-agents/pi-extension/subagents/control-tools.ts",
-  subagent_interrupt: "/nix/store/pi-herdr-agents/pi-extension/subagents/control-tools.ts",
-  subagent_resume: "/nix/store/pi-herdr-agents/pi-extension/subagents/launch-tools.ts",
-  subagent_send: "/nix/store/pi-herdr-agents/pi-extension/subagents/control-tools.ts",
-  subagent_stop: "/nix/store/pi-herdr-agents/pi-extension/subagents/control-tools.ts",
-  subagents_list: "/nix/store/pi-herdr-agents/pi-extension/subagents/control-tools.ts",
-  subagents_write_task_models: "/nix/store/pi-herdr-agents/pi-extension/subagents/task-models.ts",
-  worktree_list: "/nix/store/pi-herdr-agents/pi-extension/subagents/worktree-tools.ts",
-  worktree_remove: "/nix/store/pi-herdr-agents/pi-extension/subagents/worktree-tools.ts",
   web_search: "/nix/store/pi-web-access/index.ts",
   fetch_content: "/nix/store/pi-web-access/index.ts",
   get_search_content: "/nix/store/pi-web-access/index.ts",
@@ -106,21 +87,18 @@ function harness(initialActive: string[]): Harness {
 const fresh = harness([...core, ...eager, ...Object.values(grouped).flat()]);
 fresh.sessionStart({ reason: "startup" });
 assert.deepEqual(fresh.active, [...core.filter((name) => name !== "agent_bg"), ...eager, "load_tools"]);
-// Every pi-herdr-agents parent tool is deferred at session_start.
-for (const tool of grouped.subagents) assert(!fresh.active.includes(tool));
-// load_tools({group: "subagents"}) unlocks exactly the pi-herdr-agents parent toolset.
-const subagentsLoad = (await fresh.loader.execute("x", { group: "subagents" })) as {
-  details: { added: string[] };
-};
-assert.deepEqual([...subagentsLoad.details.added].sort(), [...grouped.subagents].sort());
-// Group markers are disjoint: "herdr" must not unlock the pi-herdr-agents tools.
+// Every deferred group tool is hidden at session_start.
+for (const tools of Object.values(grouped)) {
+  for (const tool of tools) assert(!fresh.active.includes(tool));
+}
+// Group markers are disjoint: the herdr group only unlocks /pi-herdr/ tools.
 const herdrOnly = harness([...core, ...eager, ...Object.values(grouped).flat()]);
 herdrOnly.sessionStart({ reason: "startup" });
 const herdrLoad = (await herdrOnly.loader.execute("x", { group: "herdr" })) as {
   details: { added: string[] };
 };
 assert.deepEqual([...herdrLoad.details.added].sort(), ["herdr_layout"]);
-for (const tool of grouped.subagents) assert(!herdrOnly.active.includes(tool));
+for (const tool of grouped.browser) assert(!herdrOnly.active.includes(tool));
 for (const group of Object.keys(grouped) as Group[]) {
   await fresh.loader.execute("x", { group });
   for (const tool of grouped[group]) assert(fresh.active.includes(tool));
@@ -145,13 +123,13 @@ assert.match(blockedBrowser?.reason ?? "", /browser/);
 await reloaded.loader.execute("x", { group: "browser" });
 assert(!reloaded.toolCall({ toolName: "browser_open" })?.block);
 // Other groups stay gated after loading only one group; eager tools never are.
-assert.equal(reloaded.toolCall({ toolName: "subagent" })?.block, true);
+assert.equal(reloaded.toolCall({ toolName: "herdr_layout" })?.block, true);
 assert(!reloaded.toolCall({ toolName: "source_check" })?.block);
-// A deferred pi-herdr-agents tool is rejected with the "load_tools first" reason.
-const blockedCancel = reloaded.toolCall({ toolName: "subagent_cancel" });
-assert.equal(blockedCancel?.block, true);
-assert.match(blockedCancel?.reason ?? "", /load_tools/);
-assert.match(blockedCancel?.reason ?? "", /subagents/);
+// A deferred herdr tool is rejected with the "load_tools first" reason.
+const blockedHerdr = reloaded.toolCall({ toolName: "herdr_layout" });
+assert.equal(blockedHerdr?.block, true);
+assert.match(blockedHerdr?.reason ?? "", /load_tools/);
+assert.match(blockedHerdr?.reason ?? "", /herdr/);
 // Web lookup tools are never gated.
 for (const name of ["web_search", "fetch_content", "get_search_content"]) {
   assert(fresh.active.includes(name));
@@ -168,21 +146,29 @@ assert(!resumed.toolCall({ toolName: "browser_open" })?.block);
 
 // --- Subagent children: keep exactly the tool set Pi launched them with.
 process.env.PI_SUBAGENT_ID = "subagent-1";
-const childActive = ["read", "bash", "agent_bg", "subagent", "caller_ping", "load_tools"];
+const childActive = ["read", "bash", "agent_bg", "hc_subagent", "caller_ping", "load_tools"];
 const child = harness(childActive);
 child.sessionStart({ reason: "startup" });
 // Only the permanently hidden tools are dropped; nothing is added.
 assert(!child.active.includes("agent_bg"));
 assert.deepEqual(child.active, childActive.filter((name) => name !== "agent_bg"));
-await child.loader.execute("x", { group: "subagents" });
+await child.loader.execute("x", { group: "herdr" });
 assert.deepEqual(child.active, childActive.filter((name) => name !== "agent_bg"));
 assert(!child.active.includes("browser_open"));
 assert(!child.toolCall({ toolName: "browser_open" })?.block);
-
-// --- Child launched without an allowlist keeps deferred tools, ungated (upstream-intended).
-const bare = harness([...core.filter((name) => name !== "agent_bg"), "browser_open", "subagent_cancel", "load_tools"]);
-bare.sessionStart({ reason: "startup" });
-assert(bare.active.includes("browser_open") && bare.active.includes("subagent_cancel"));
-assert(!bare.toolCall({ toolName: "subagent_cancel" })?.block);
 delete process.env.PI_SUBAGENT_ID;
+
+// hc children carry --hc-agent-profile on argv instead of PI_SUBAGENT_ID.
+process.argv.push("--hc-agent-profile", "{}");
+try {
+  const hcChild = harness(childActive);
+  hcChild.sessionStart({ reason: "startup" });
+  assert.deepEqual(hcChild.active, childActive.filter((name) => name !== "agent_bg"));
+  await hcChild.loader.execute("x", { group: "herdr" });
+  assert.deepEqual(hcChild.active, childActive.filter((name) => name !== "agent_bg"));
+} finally {
+  const index = process.argv.indexOf("--hc-agent-profile");
+  if (index !== -1) process.argv.splice(index, 2);
+}
+
 if (ambientSubagentId !== undefined) process.env.PI_SUBAGENT_ID = ambientSubagentId;

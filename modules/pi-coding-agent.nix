@@ -258,7 +258,6 @@ let
   rpivAskUserQuestion = pinnedPkgs.callPackage ../packages/rpiv-ask-user-question.nix { };
   rules = pinnedPkgs.callPackage ../packages/pi-rules.nix { };
   webAccess = pinnedPkgs.callPackage ../packages/pi-web-access.nix { };
-  herdrAgents = pinnedPkgs.callPackage ../packages/pi-herdr-agents.nix { };
   hcAgents = pinnedPkgs.callPackage ../packages/pi-hc-agents.nix { };
   visionHandoff = pinnedPkgs.callPackage ../packages/pi-vision-handoff.nix { };
   supiContext = pinnedPkgs.callPackage ../packages/supi-context.nix { };
@@ -391,13 +390,8 @@ let
       default = true;
     }
     {
-      name = "pi-herdr-agents";
-      package = "${herdrAgents}/lib/node_modules/pi-herdr-agents";
-      default = true;
-    }
-    {
       # Herdr Core (hc) subagents. Tools register only inside an hc terminal
-      # (HC_TERMINAL_ID), so this coexists with the legacy herdr plugins above.
+      # (HC_TERMINAL_ID), so a plain shell session never sees them.
       name = "pi-hc-agents";
       package = "${hcAgents}/lib/node_modules/@johnnywu/pi-herdr-agents";
       default = true;
@@ -610,7 +604,7 @@ in
   imports = [
     (import ./remote-pi-relay.nix { inherit nixpkgs-unstable; })
     ./pi-coding-agent/agents.nix
-    ./pi-coding-agent/pi-herdr-agents.nix
+    ./pi-coding-agent/pi-hc-agents.nix
   ];
 
   options.programs.pi-coding-agent.localUpdater = {

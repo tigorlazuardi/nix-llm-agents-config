@@ -2,40 +2,35 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { StringEnum } from "@earendil-works/pi-ai";
 import { Type } from "typebox";
 
-const GROUP_NAMES = ["browser", "subagents", "herdr", "sudo"] as const;
+const GROUP_NAMES = ["browser", "herdr", "sudo"] as const;
 type Group = typeof GROUP_NAMES[number];
 const GROUP_MARKERS: Record<Group, readonly string[]> = {
   browser: ["browser-goblin"],
-  subagents: ["pi-herdr-agents"],
-  // Anchored: a bare "pi-herdr" is a substring of ".../pi-herdr-agents/..." and would unlock the subagents group.
+  // Anchored: a bare "pi-herdr" is a substring of ".../pi-herdr-agents/..." and would unlock this group.
   herdr: ["/pi-herdr/"],
   sudo: ["pix-sudo"],
 };
-// pi-web-access, pi-mcp-adapter, dev-journal, artifact-preview and pi-blackhole tools stay eager: no group claims them.
+// pi-web-access, pi-mcp-adapter, dev-journal, artifact-preview, pi-blackhole and
+// pi-hc-agents tools stay eager: no group claims them. hc_* tools register only
+// inside an hc terminal, and hc children need hc_send/hc_agents without a load step.
 // web_search/fetch_content/get_search_content stay in ALWAYS_ACTIVE for clarity.
 const ALWAYS_ACTIVE = new Set(["bash", "bash_bg", "ask_user_question", "rename_herdr_tab", "todo", "load_tools", "web_search", "fetch_content", "get_search_content"]);
 // Permanently hidden every session — NOT deferrable via load_tools. Models mistake
-// agent_bg for a subagent/delegation tool and misfire it; background pi -p work goes
-// through the subagents group instead.
+// agent_bg for a subagent/delegation tool and misfire it.
 const HIDDEN_TOOLS = new Set(["agent_bg"]);
-// pi-hc-agents (@johnnywu/pi-herdr-agents) path also contains "pi-herdr-agents", but its hc_* tools
-// stay eager: they register only inside an hc terminal, and hc children (no PI_SUBAGENT_ID) need
-// hc_send/hc_agents to report back without a load_tools round trip.
-const EAGER_PREFIX = "hc_";
 
 export default function (pi: ExtensionAPI) {
-  // A child launched by pi-herdr-agents with a tool allowlist gets `--tools`, which
+  // A child launched by pi-hc-agents with a tool allowlist gets `--tools`, which
   // Pi enforces, so this extension must never widen it: a child session only drops
-  // the permanently hidden tools from the set Pi gave it. Children launched without
-  // an allowlist (`buildSubagentToolAllowlist(undefined, true) === null`) keep every
-  // registered tool, deferred ones included, and are not gated here (upstream-intended).
-  const childSession = Boolean(process.env.PI_SUBAGENT_ID);
+  // the permanently hidden tools from the set Pi gave it. hc children are separate
+  // pi processes carrying the --hc-agent-profile launch flag; legacy pi-herdr-agents
+  // children carry PI_SUBAGENT_ID.
+  const childSession = Boolean(process.env.PI_SUBAGENT_ID) || process.argv.includes("--hc-agent-profile");
   const groupTools = (group: Group) =>
     pi
       .getAllTools()
       .filter((tool) =>
         !ALWAYS_ACTIVE.has(tool.name)
-        && !tool.name.startsWith(EAGER_PREFIX)
         && GROUP_MARKERS[group].some((marker) => tool.sourceInfo.path.includes(marker)))
       .map((tool) => tool.name);
   const groupOfTool = (name: string): Group | undefined => {
@@ -51,9 +46,9 @@ export default function (pi: ExtensionAPI) {
   pi.registerTool({
     name: "load_tools",
     label: "Load Tools",
-    description: "Enable an installed tool group for this session. Groups: browser, subagents, Herdr, sudo/elevation.",
+    description: "Enable an installed tool group for this session. Groups: browser, Herdr, sudo/elevation.",
     promptSnippet: "Enable deferred tool groups when needed",
-    promptGuidelines: ["Use load_tools before browser automation; /supervise or delegation; or explicit Herdr or elevated work."],
+    promptGuidelines: ["Use load_tools before browser automation; explicit Herdr or elevated work."],
     parameters: Type.Object({
       group: StringEnum(GROUP_NAMES),
     }),

@@ -215,7 +215,7 @@ let
       pix-optimizer.enable = false;
       pi-blackhole.enable = false;
       pi-sensitive-guard.enable = false;
-      pi-herdr-agents.enable = false;
+      pi-hc-agents.enable = false;
       pi-vision-handoff.enable = false;
       pix-todo.enable = false;
     };
@@ -258,7 +258,6 @@ let
         tools.allow = [ "read" ];
         skills = [ "demo" ];
       };
-      plugins.pi-herdr-agents.agents.custom = { };
     };
   };
   yamlSafeAgentName = "edge: # [] {}";
@@ -275,18 +274,11 @@ let
           exclude = [ ];
         };
       };
-      plugins.pi-herdr-agents.agents.${yamlSafeAgentName} = { };
     };
   };
   yamlSafeAgentHomeFile =
     yamlSafeAgent.config.home.file."${yamlSafeAgent.config.programs.pi-coding-agent.configDir}/agents/${yamlSafeAgentName}.md";
   yamlSafeAgentText = yamlSafeAgentHomeFile.text;
-  invalidPlugin = evaluate {
-    programs.pi-coding-agent.plugins.pi-herdr-agents.agents.missing = { };
-  };
-  invalidPluginEvaluation = builtins.tryEval (
-    builtins.deepSeq invalidPlugin.config.home.activationPackage true
-  );
   invalidDisabledMcp = evaluate { programs.mcp.servers.disabled-test.enabled = false; };
   invalidDisabledMcpEvaluation = builtins.tryEval (
     builtins.deepSeq invalidDisabledMcp.config.home.activationPackage true
@@ -303,18 +295,17 @@ let
   invalidWebAccessLiteralCredentialEvaluation = builtins.tryEval (
     builtins.deepSeq invalidWebAccessLiteralCredential.config.home.activationPackage true
   );
-  # Unquoted plain scalars throughout: 3.7.2 never unquotes frontmatter values.
+  # Unquoted plain scalars throughout: the hc agent profile reader strips outer
+  # quotes but reads each line as a single `key: value`.
   expectedStandardsReviewer = ''
     ---
     name: standards-reviewer
     description: Standards reviewer; standards axis
-    model: omniroute/personal/standards-reviewer
+    models: omniroute/personal/standards-reviewer
     thinking: high
     tools: read, grep, find, bash, write
-    system-prompt: replace
-    session-mode: standalone
-    spawning: false
-    auto-exit: true
+    systemPrompt: replace
+    maxDepth: 0
     ---
     ${builtins.readFile ./config/agents/standards-reviewer.md}'';
   renderedDefaultAgentFiles = builtins.sort builtins.lessThan (
@@ -403,8 +394,6 @@ let
   expectedRulesPath = "${expectedRules}/lib/node_modules/@tigorhutasuhut/pi-rules";
   expectedWebAccess = pkgs.callPackage ./packages/pi-web-access.nix { };
   expectedWebAccessPath = "${expectedWebAccess}/lib/node_modules/pi-web-access";
-  expectedHerdrAgents = pkgs.callPackage ./packages/pi-herdr-agents.nix { };
-  expectedHerdrAgentsPath = "${expectedHerdrAgents}/lib/node_modules/pi-herdr-agents";
   expectedHcAgents = pkgs.callPackage ./packages/pi-hc-agents.nix { };
   expectedHcAgentsPath = "${expectedHcAgents}/lib/node_modules/@johnnywu/pi-herdr-agents";
   expectedVisionHandoff = pkgs.callPackage ./packages/pi-vision-handoff.nix { };
@@ -456,7 +445,6 @@ in
   prompt-template-model = expectedPromptTemplateModel;
   rules = expectedRules;
   web-access = expectedWebAccess;
-  pi-herdr-agents = expectedHerdrAgents;
   pi-hc-agents = expectedHcAgents;
   vision-handoff = expectedVisionHandoff;
   supi-context = expectedSupiContext;
@@ -586,7 +574,6 @@ in
           expectedPixTodoPath
           expectedRulesPath
           expectedWebAccessPath
-          expectedHerdrAgentsPath
           expectedHcAgentsPath
           expectedVisionHandoffPath
           expectedSupiContextExtension
@@ -1011,10 +998,8 @@ in
         name: custom
         description: Resolver check
         tools: read
-        system-prompt: replace
-        session-mode: standalone
-        spawning: false
-        auto-exit: true
+        systemPrompt: replace
+        maxDepth: 0
         skills: demo
         ---
         Custom prompt.'';
@@ -1024,16 +1009,13 @@ in
         name: edge: # [] {}
         description: line one: line two # []
         tools: read, bash
-        system-prompt: replace
-        session-mode: standalone
-        spawning: false
-        auto-exit: true
+        systemPrompt: replace
+        maxDepth: 0
         ---
         Special prompt.'';
     assert
       resolvedAgent.config.home.file."${resolvedAgent.config.programs.pi-coding-agent.configDir}/skills".source.entries.demo
       == ./config/agents;
-    assert !invalidPluginEvaluation.success;
     assert !invalidDisabledMcpEvaluation.success;
     assert !invalidWebAccessCredentialNameEvaluation.success;
     assert !invalidWebAccessLiteralCredentialEvaluation.success;
@@ -1140,8 +1122,6 @@ in
         ) pluginsDisabled.config.programs.pi-coding-agent.settings.packages
       ) == 0;
     assert
-      !(builtins.elem expectedHerdrAgentsPath pluginsDisabled.config.programs.pi-coding-agent.settings.packages);
-    assert
       !(builtins.elem "${expectedPixToolsRoot}/pix-todo" pluginsDisabled.config.programs.pi-coding-agent.settings.packages);
     assert
       !(
@@ -1192,7 +1172,6 @@ in
         expectedPixTodoPath
         expectedRulesPath
         expectedWebAccessPath
-        expectedHerdrAgentsPath
         expectedHcAgentsPath
         expectedVisionHandoffPath
         expectedSupiContextExtension
@@ -1575,7 +1554,7 @@ in
         ];
       }
       ''
-        nixfmt --check ${./flake.nix} ${./checks.nix} ${./modules/pi-coding-agent.nix} ${./modules/remote-pi-relay.nix} ${./modules/pi-coding-agent/agents.nix} ${./modules/pi-coding-agent/default-agents.nix} ${./modules/pi-coding-agent/pi-herdr-agents.nix} ${./packages/pi-diet-lsp.nix} ${./packages/pi-commandcode-provider.nix} ${./packages/pi-effort.nix} ${./packages/pi-timestamps.nix} ${./packages/pi-herdr.nix} ${./packages/pi-herdr-agents.nix} ${./packages/pi-hc-agents.nix} ${./packages/pi-herdr-sudo-task.nix} ${./packages/pi-herdr-rename.nix} ${./packages/pi-bg.nix} ${./packages/remote-pi-relay.nix} ${./packages/pi-vimmode.nix} ${./packages/pi-usage.nix} ${./packages/pi-mcp-adapter.nix} ${./packages/browser-goblin.nix} ${./packages/pix-optimizer.nix} ${./packages/pix-tools.nix} ${./packages/pix-sudo.nix} ${./packages/rpiv-ask-user-question.nix} ${./packages/pi-blackhole.nix} ${./packages/pi-sensitive-guard.nix} ${./packages/pi-prompt-template-model.nix} ${./packages/pi-rules.nix} ${./packages/pi-web-access.nix} ${./packages/pi-vision-handoff.nix} ${./packages/pi-vision-handoff-config-updater.nix} ${./packages/supi-context.nix} ${./packages/supi-extras.nix} ${./packages/toon.nix} ${./packages/pi-agent-rust.nix}
+        nixfmt --check ${./flake.nix} ${./checks.nix} ${./modules/pi-coding-agent.nix} ${./modules/remote-pi-relay.nix} ${./modules/pi-coding-agent/agents.nix} ${./modules/pi-coding-agent/default-agents.nix} ${./modules/pi-coding-agent/pi-hc-agents.nix} ${./packages/pi-diet-lsp.nix} ${./packages/pi-commandcode-provider.nix} ${./packages/pi-effort.nix} ${./packages/pi-timestamps.nix} ${./packages/pi-herdr.nix} ${./packages/pi-hc-agents.nix} ${./packages/pi-herdr-sudo-task.nix} ${./packages/pi-herdr-rename.nix} ${./packages/pi-bg.nix} ${./packages/remote-pi-relay.nix} ${./packages/pi-vimmode.nix} ${./packages/pi-usage.nix} ${./packages/pi-mcp-adapter.nix} ${./packages/browser-goblin.nix} ${./packages/pix-optimizer.nix} ${./packages/pix-tools.nix} ${./packages/pix-sudo.nix} ${./packages/rpiv-ask-user-question.nix} ${./packages/pi-blackhole.nix} ${./packages/pi-sensitive-guard.nix} ${./packages/pi-prompt-template-model.nix} ${./packages/pi-rules.nix} ${./packages/pi-web-access.nix} ${./packages/pi-vision-handoff.nix} ${./packages/pi-vision-handoff-config-updater.nix} ${./packages/supi-context.nix} ${./packages/supi-extras.nix} ${./packages/toon.nix} ${./packages/pi-agent-rust.nix}
         WORKFLOW=${./.github/workflows/daily-update.yml} UPDATER=${./scripts/daily-update.sh} REGISTRY=${./pi-plugins.json} CHECKS=${./checks.nix} MISSING_INTEGRITY_FIXTURE=${./tests/fixtures/npm-lock-missing-integrity.json} CONTROL_RESOLVED_FIXTURE=${./tests/fixtures/npm-lock-control-resolved.json} bash ${./tests/daily-updater-self-check.sh}
         RUNNER=${./scripts/local-update.sh} PROMPT=${./scripts/local-update-recovery.md} bash ${./tests/local-updater-self-check.sh}
         touch $out
@@ -1712,7 +1691,7 @@ in
         grep -F '"version": "0.9.0"' ${expectedVimModePath}/package.json
         grep -aF 'registerCommand(`vimmode`' ${expectedVimModePath}/index.js
         # pi-vimmode is a no-op in subagent children: insert mode would swallow the
-        # first Escape that pi-herdr-agents' single-Escape interrupt relies on.
+        # first Escape that hc subagent children' single-Escape interrupt relies on.
         grep -aF 'function Uh(e){if(process.env.PI_SUBAGENT_ID)return;Hh(e)}' ${expectedVimModePath}/index.js
         pi --offline --no-extensions --no-skills --no-prompt-templates --no-context-files \
           -e ${expectedVimModePath} \
@@ -2312,8 +2291,8 @@ in
         touch $out
       '';
 
-  herdr-agents-load =
-    pkgs.runCommandLocal "pi-herdr-agents-load"
+  pi-hc-agents-profiles =
+    pkgs.runCommandLocal "pi-hc-agents-profiles"
       {
         nativeBuildInputs = [
           expectedPackage
@@ -2324,54 +2303,10 @@ in
         export HOME="$TMPDIR/home"
         export PI_CODING_AGENT_DIR="$HOME/.pi/agent"
         export PI_TELEMETRY=0
-        export HERDR_ENV=1
-        mkdir -p "$PI_CODING_AGENT_DIR"
-        package=${expectedHerdrAgentsPath}
-        entry="$package/pi-extension/subagents/index.ts"
-        test -f "$entry"
-        test -f "$package/README.md"
-        test -f "$package/skills/pi-herdr-agents/SKILL.md"
-        # Pi 1.0+ aliases @sinclair/typebox to its host copy; the package ships no vendored modules.
-        test ! -e "$package/node_modules"
-        grep -F 'name: "subagent",' "$package/pi-extension/subagents/launch-tools.ts"
-        grep -F 'name: "subagent_resume",' "$package/pi-extension/subagents/launch-tools.ts"
-        grep -F 'name: "subagent_send",' "$package/pi-extension/subagents/control-tools.ts"
-        grep -F 'name: "subagent_stop",' "$package/pi-extension/subagents/control-tools.ts"
-        grep -F 'name: "subagent_interrupt",' "$package/pi-extension/subagents/control-tools.ts"
-        grep -F 'name: "subagent_cancel",' "$package/pi-extension/subagents/control-tools.ts"
-        grep -F 'name: "subagents_list",' "$package/pi-extension/subagents/control-tools.ts"
-        grep -F 'name: "subagents_write_task_models",' "$package/pi-extension/subagents/task-models.ts"
-        grep -F 'name: "worktree_list",' "$package/pi-extension/subagents/worktree-tools.ts"
-        grep -F 'name: "worktree_remove",' "$package/pi-extension/subagents/worktree-tools.ts"
-        # Children rely on the launch passing `--tools`; lazy-tools never widens that set.
-        grep -F '"--tools"' "$package/maestro/adapters/pi/launch.ts"
-        # Child launches publish relay annotations (subagent/parent/name/role labels only, never task text) for peer disambiguation.
-        grep -F 'PI_RELAY_ANNOTATIONS=' "$package/maestro/adapters/pi/launch.ts"
-        grep -F 'subagent: "true"' "$package/maestro/adapters/pi/launch.ts"
-        # A real child also learns its parent's Pi session id, so it can address the parent's relay `session` annotation; handoffs and resumes get neither.
-        grep -F 'PI_SUBAGENT_PARENT_SESSION=' "$package/maestro/adapters/pi/launch.ts"
-        grep -F 'function parentSessionAssignment(' "$package/maestro/adapters/pi/launch.ts"
-        grep -F 'Never leave finished worktrees behind.' "$package/pi-extension/subagents/launch-tools.ts"
-        cp -R "$package" "$TMPDIR/package"
-        chmod -R u+w "$TMPDIR/package"
-        mkdir -p "$TMPDIR/package/node_modules/@earendil-works" "$TMPDIR/package/node_modules/@sinclair"
-        ln -s ${expectedPackage}/lib/node_modules/pi-monorepo \
-          "$TMPDIR/package/node_modules/@earendil-works/pi-coding-agent"
-        ln -s ${expectedPackage}/lib/node_modules/pi-monorepo/node_modules/@earendil-works/pi-ai \
-          "$TMPDIR/package/node_modules/@earendil-works/pi-ai"
-        ln -s ${expectedPackage}/lib/node_modules/pi-monorepo/node_modules/@earendil-works/pi-tui \
-          "$TMPDIR/package/node_modules/@earendil-works/pi-tui"
-        ln -s ${expectedPackage}/lib/node_modules/pi-monorepo/node_modules/typebox \
-          "$TMPDIR/package/node_modules/typebox"
-        ln -s ${expectedPackage}/lib/node_modules/pi-monorepo/node_modules/typebox \
-          "$TMPDIR/package/node_modules/@sinclair/typebox"
-        node --experimental-strip-types ${./tests/pi-herdr-agents-policy-self-check.mjs} \
-          "$TMPDIR/package" "$TMPDIR/policy" ${managedImplementerFixture} ${managedStandardsReviewerFixture} \
+        mkdir -p "$HOME"
+        node --experimental-strip-types ${./tests/pi-hc-agents-profile-self-check.mjs} \
+          ${expectedHcAgentsPath} ${managedImplementerFixture} ${managedStandardsReviewerFixture} \
           ${yamlSafeAgentFixture}
-        pi --offline --no-extensions --no-skills --no-prompt-templates --no-context-files \
-          -e "$package" \
-          --list-models > pi.log 2>&1
-        ! grep -E 'Extension issues|Failed to load extension|Cannot find module|Error:' pi.log
         touch $out
       '';
 
@@ -2642,10 +2577,12 @@ in
         test ! -e ${./config/prompts}/setup-drain-agents.md
         grep -F 'do not load `~/.pi/agent/templates/drain/AGENTS.md` unless' \
           ${./config/prompts}/drain-wizard.md
-        grep -F 'load_tools({ group: "subagents" })' ${./config/prompts}/drain-wizard.md
+        grep -F 'verify the `hc_subagent`' \
+          ${./config/prompts}/drain-wizard.md
         grep -F '## Conditional materialization procedure' ${./config/templates/drain/AGENTS.md}
         grep -F 'continuous-bounded-rounds' ${./config/templates/drain/DRAIN-PROMPT.template.md}
-        grep -F 'load_tools({ group: "subagents" })' ${./config/templates/drain/DRAIN-PROMPT.template.md}
+        grep -F 'verify the `hc_subagent`, `hc_renew`, `hc_read`, `hc_agents`, and `hc_send` tools are available' \
+          ${./config/templates/drain/DRAIN-PROMPT.template.md}
         grep -F 'Main owns the delivery state machine' ${./config/templates/drain/DRAIN-PROMPT.template.md}
         grep -F 'Context compaction may occur at any child settlement boundary.' ${./config/templates/drain/DRAIN-PROMPT.template.md}
         ! grep -R -F 'delivery-orchestrator' ${./config/prompts}/drain-wizard.md ${./config/templates/drain}

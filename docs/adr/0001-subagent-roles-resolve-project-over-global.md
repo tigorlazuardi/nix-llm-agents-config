@@ -1,6 +1,6 @@
 # Subagent roles resolve project over global
 
-Status: accepted
+Status: superseded by [ADR 0002](0002-hc-subagents-replace-legacy-herdr-agents.md)
 
 ## Decision
 

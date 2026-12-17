@@ -617,8 +617,10 @@ assert(JSON.stringify(watchdogToolGate("stop", false, "done")).includes("no acti
 // --- Child sessions ----------------------------------------------------------------------------
 
 assert.equal(isChildSession({ PI_SUBAGENT_ID: "abc" }), true);
-assert.equal(isChildSession({ PI_SUBAGENT_ID: "" }), false);
-assert.equal(isChildSession({}), false);
+assert.equal(isChildSession({ PI_SUBAGENT_ID: "" }, []), false);
+assert.equal(isChildSession({}, []), false);
+assert.equal(isChildSession({}, ["node", "--hc-agent-profile", "{}"]), true, "hc children carry the launch flag on argv");
+assert.equal(isChildSession({}, ["node", "script.ts"]), false);
 // NOTE (recorded): the core never branches on child status; the factory test
 // below proves the child-session no-op end to end.
 
@@ -738,14 +740,14 @@ assert.equal(watchdogCompletions("#35"), null, "a ref gets no completion");
 	assert(t.includes(ROLE_MODEL_RULE) && t.includes(SYNC_REMINDER));
 }
 
-// pi-herdr-agents counters.
-assert.equal(isSubagentSpawnTool("subagent"), true);
-assert.equal(isSubagentSpawnTool("subagent_resume"), true);
-assert.equal(isSubagentSpawnTool("subagents_list"), false);
+// pi-hc-agents counters.
+assert.equal(isSubagentSpawnTool("hc_subagent"), true);
+assert.equal(isSubagentSpawnTool("hc_renew"), true);
+assert.equal(isSubagentSpawnTool("hc_agents"), false);
+assert.equal(isSubagentSpawnTool("subagent"), false);
 assert.equal(isSubagentSpawnTool("bash"), false);
-assert.equal(isSubagentCompletionNotice("subagent_result"), true);
-assert.equal(isSubagentCompletionNotice("subagent_status"), false, "mid-run status steers are not completion");
-assert.equal(isSubagentCompletionNotice("subagent_ping"), false);
+assert.equal(isSubagentCompletionNotice("hc-message"), true);
+assert.equal(isSubagentCompletionNotice("subagent_result"), false, "legacy completion notices are gone");
 assert.equal(isSubagentCompletionNotice(undefined), false);
 
 // Spawn semaphore: at most 4 live children while a run is active.
@@ -875,15 +877,18 @@ async function withFakeTimers<T>(
 }
 
 // The self-check must not trust the ambient environment: it may itself run inside a
-// pi-herdr-agents child (PI_SUBAGENT_ID set), so force the "main session" branch.
+// child (PI_SUBAGENT_ID or --hc-agent-profile set), so force the "main session" branch.
 async function withNoAmbientSubagent<T>(run: () => Promise<T> | T): Promise<T> {
 	const ambient = process.env.PI_SUBAGENT_ID;
 	delete process.env.PI_SUBAGENT_ID;
+	const hcFlagIndex = process.argv.indexOf("--hc-agent-profile");
+	if (hcFlagIndex !== -1) process.argv.splice(hcFlagIndex, 2);
 	try {
 		return await run();
 	} finally {
 		if (ambient === undefined) delete process.env.PI_SUBAGENT_ID;
 		else process.env.PI_SUBAGENT_ID = ambient;
+		if (hcFlagIndex !== -1) process.argv.splice(hcFlagIndex, 0, "--hc-agent-profile", "{}");
 	}
 }
 
@@ -1137,6 +1142,12 @@ await withNoAmbientSubagent(() =>
 	}),
 );
 
+/** Simulate one hc_subagent spawn: reserve at tool_call, confirm the child address at tool_result. */
+function spawnHcChild(h: Harness, toolCallId: string, name: string, agent: string, address: string, isError = false) {
+	h.handlers.tool_call({ toolCallId, toolName: "hc_subagent", input: { name, agent, task: "t" } });
+	h.handlers.tool_result({ toolCallId, toolName: "hc_subagent", isError, details: isError ? {} : { terminal: { address } } });
+}
+
 // Live: a slow FAIL result steers a split (not a nudge); a slow PASS or fast FAIL steers nothing.
 for (const [agent, elapsed, content, expectSplit] of [
 	["implementer", 700, "Verdict: FAIL.", true],
@@ -1145,15 +1156,16 @@ for (const [agent, elapsed, content, expectSplit] of [
 	["deep-reviewer", 1000, "Verdict: PASS.", false],
 ] as const) {
 	await withNoAmbientSubagent(() =>
-		withFakeTimers(async (_timers, flush) => {
+		withFakeTimers(async (_timers, flush, clock) => {
 			const h = makeHarness(makeFixtureCwd());
 			h.entries.push(armedEntry());
 			h.handlers.session_start({}, h.ctx);
 			await flush();
 			await flush();
 			h.sent.length = 0; // drop the restore nudge
-			h.handlers.tool_result({ toolName: "subagent", isError: false });
-			h.handlers.message_end({ message: { customType: "subagent_result", content, details: { name: "c1", agent, elapsed } } });
+			spawnHcChild(h, "call-1", "c1", agent, "addr-c1");
+			clock.advance(elapsed * 1000);
+			h.handlers.message_end({ message: { customType: "hc-message", content, details: { hcMessages: [{ id: "m1", from: "addr-c1" }] } } });
 			const splits = h.sent.filter((m) => m.content.includes("too large for one pass"));
 			assert.equal(splits.length, expectSplit ? 1 : 0, `${agent} ${elapsed}s: split steer`);
 			assert.equal(h.audits.some((a) => a.type === "split-trigger"), expectSplit);
@@ -1162,7 +1174,21 @@ for (const [agent, elapsed, content, expectSplit] of [
 	);
 }
 
-// A spawn that errors (no subagent_result ever follows) must not count as a live child,
+// A report from an untracked address (a peer or the parent) must not decrement live children.
+await withNoAmbientSubagent(() =>
+	withFakeTimers(async (_timers, flush) => {
+		const h = makeHarness(makeFixtureCwd());
+		h.entries.push(armedEntry());
+		h.handlers.session_start({}, h.ctx);
+		await flush();
+		await flush();
+		spawnHcChild(h, "call-1", "c1", "implementer", "addr-c1");
+		h.handlers.message_end({ message: { customType: "hc-message", content: "hi", details: { hcMessages: [{ id: "m1", from: "peer-addr" }] } } });
+		assert.equal(h.audits.some((a) => a.type === "child-completion"), false, "untracked sender is not a child completion");
+	}),
+);
+
+// A spawn that errors (no report ever follows) must not count as a live child,
 // or the run never nudges again. Successful spawns: fixture has 2 pickable tickets and cap 4, so one
 // child leaves a free slot (nudge); one child per pickable ticket leaves nothing to start (no nudge).
 for (const [isError, spawns, expectSent] of [[true, 1, 1], [false, 1, 1], [false, 2, 0]] as const) {
@@ -1174,7 +1200,7 @@ for (const [isError, spawns, expectSent] of [[true, 1, 1], [false, 1, 1], [false
 			await flush();
 			await flush();
 			h.sent.length = 0; // drop the immediate restore nudge; this case is about the next one
-			for (let i = 0; i < spawns; i++) h.handlers.tool_result({ toolName: "subagent", isError });
+			for (let i = 0; i < spawns; i++) spawnHcChild(h, `call-${i}`, `c${i}`, "implementer", `addr-${i}`, isError);
 			clock.advance(IDLE_GRACE_MS + 4 * 60_000); // past the 3 min cooldown the restore nudge set
 			timers.find((t) => t.kind === "interval" && !t.cleared)!.fire();
 			await flush();
@@ -1787,9 +1813,11 @@ const makeMockPi = () => {
 };
 
 // The self-check must not trust the ambient environment: it may itself run
-// inside a pi-herdr-agents child (PI_SUBAGENT_ID set), so both branches set
-// the variable explicitly and the real value is restored at the end.
+// inside an hc or legacy child (PI_SUBAGENT_ID or --hc-agent-profile set), so both branches set
+// the marker explicitly and the real value is restored at the end.
 const ambientSubagentId = process.env.PI_SUBAGENT_ID;
+const ambientHcFlagIndex = process.argv.indexOf("--hc-agent-profile");
+if (ambientHcFlagIndex !== -1) process.argv.splice(ambientHcFlagIndex, 2);
 
 process.env.PI_SUBAGENT_ID = "self-check-child";
 const childPi = makeMockPi() as any;
@@ -1799,6 +1827,17 @@ assert.equal(childPi.commands.length, 0, "child factory registers no commands");
 assert.equal(childPi.tools.length, 0, "child factory registers no model tools (#31 AC2)");
 
 delete process.env.PI_SUBAGENT_ID;
+process.argv.push("--hc-agent-profile", "{}");
+try {
+	const hcChildPi = makeMockPi() as any;
+	watchdogExtension(hcChildPi as any);
+	assert.equal(hcChildPi.events.length, 0, "hc child factory registers no listeners");
+	assert.equal(hcChildPi.commands.length, 0, "hc child factory registers no commands");
+	assert.equal(hcChildPi.tools.length, 0, "hc child factory registers no model tools");
+} finally {
+	const index = process.argv.indexOf("--hc-agent-profile");
+	if (index !== -1) process.argv.splice(index, 2);
+}
 const mainPi = makeMockPi() as any;
 watchdogExtension(mainPi as any);
 assert(mainPi.commands.includes("watchdog"), "main factory registers /watchdog");
@@ -1810,6 +1849,7 @@ assert(!mainPi.events.includes("tick"), "no timer surfaces: ticks are setInterva
 
 if (ambientSubagentId === undefined) delete process.env.PI_SUBAGENT_ID;
 else process.env.PI_SUBAGENT_ID = ambientSubagentId;
+if (ambientHcFlagIndex !== -1) process.argv.splice(ambientHcFlagIndex, 0, "--hc-agent-profile", "{}");
 
 // Discovery (live): /watchdog asks the MODEL to find the target and its ticket tree (no
 // scan, no tracker call, no ui.select/ui.input); the operator's pick returns through
