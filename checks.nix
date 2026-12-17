@@ -279,6 +279,12 @@ let
   yamlSafeAgentHomeFile =
     yamlSafeAgent.config.home.file."${yamlSafeAgent.config.programs.pi-coding-agent.configDir}/agents/${yamlSafeAgentName}.md";
   yamlSafeAgentText = yamlSafeAgentHomeFile.text;
+  partialAgent = evaluate {
+    programs.pi-coding-agent.agents.planner.model = "omniroute/bareksa/planner";
+  };
+  partialAgentAssertions = builtins.tryEval (
+    builtins.all (assertion: assertion.assertion) partialAgent.config.assertions
+  );
   invalidDisabledMcp = evaluate { programs.mcp.servers.disabled-test.enabled = false; };
   invalidDisabledMcpEvaluation = builtins.tryEval (
     builtins.deepSeq invalidDisabledMcp.config.home.activationPackage true
@@ -1016,6 +1022,12 @@ in
     assert
       resolvedAgent.config.home.file."${resolvedAgent.config.programs.pi-coding-agent.configDir}/skills".source.entries.demo
       == ./config/agents;
+    assert partialAgentAssertions.success && partialAgentAssertions.value;
+    assert
+      !(
+        partialAgent.config.home.file
+          ? "${partialAgent.config.programs.pi-coding-agent.configDir}/agents/planner.md"
+      );
     assert !invalidDisabledMcpEvaluation.success;
     assert !invalidWebAccessCredentialNameEvaluation.success;
     assert !invalidWebAccessLiteralCredentialEvaluation.success;

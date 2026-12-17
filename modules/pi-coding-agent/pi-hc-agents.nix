@@ -16,7 +16,11 @@ let
   ];
 
   pluginEnabled = cfg.enable && cfg.plugins.pi-hc-agents.enable;
-  agentNames = builtins.attrNames cfg.agents;
+  # Opt-in via an explicit native tool allowlist: hc agents need one anyway, and
+  # partial overrides (for example a lone model override for an agent that no
+  # longer exists) stay inert.
+  managedAgents = lib.filterAttrs (_: agent: agent.tools.allow != null) cfg.agents;
+  agentNames = builtins.attrNames managedAgents;
 
   resolveTools =
     agent:
@@ -24,11 +28,11 @@ let
   resolveModel =
     model: if lib.hasInfix "/" model then model else "${cfg.settings.defaultProvider}/${model}";
   referencedSkills = lib.concatMap (
-    name: if cfg.agents.${name}.skills == null then [ ] else cfg.agents.${name}.skills
+    name: if managedAgents.${name}.skills == null then [ ] else managedAgents.${name}.skills
   ) agentNames;
   unknownSkills = builtins.filter (name: !(builtins.hasAttr name cfg.skills)) referencedSkills;
   invalidToolLists = builtins.filter (
-    name: cfg.agents.${name}.tools.allow == null || resolveTools cfg.agents.${name} == [ ]
+    name: managedAgents.${name}.tools.allow == null || resolveTools managedAgents.${name} == [ ]
   ) agentNames;
 
   flattenDescription =
@@ -41,7 +45,7 @@ let
   renderAgent =
     name:
     let
-      agent = cfg.agents.${name};
+      agent = managedAgents.${name};
       prompt = if builtins.isPath agent.prompt then builtins.readFile agent.prompt else agent.prompt;
       lines = [
         "---"
@@ -80,12 +84,12 @@ in
         )
         (
           lib.filterAttrs (
-            name: _: cfg.agents.${name}.extensions != null || cfg.agents.${name}.tools.exclude != null
-          ) cfg.agents
+            name: _: managedAgents.${name}.extensions != null || managedAgents.${name}.tools.exclude != null
+          ) managedAgents
         );
 
     home.file = lib.mapAttrs' (
       name: _: lib.nameValuePair "${cfg.configDir}/agents/${name}.md" { text = renderAgent name; }
-    ) cfg.agents;
+    ) managedAgents;
   };
 }
