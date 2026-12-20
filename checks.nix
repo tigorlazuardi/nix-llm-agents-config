@@ -928,26 +928,6 @@ in
     assert builtins.pathExists (
       default.config.programs.pi-coding-agent.skills.to-questionnaire + "/SKILL.md"
     );
-    # to-tickets carries the granularity-cap patch; assert its markers survive rendering.
-    let
-      toTicketsSkillMd = builtins.readFile (
-        default.config.programs.pi-coding-agent.skills.to-tickets + "/SKILL.md"
-      );
-    in
-    assert pkgs.lib.hasInfix "exactly ONE acceptance criterion" toTicketsSkillMd;
-    assert pkgs.lib.hasInfix "carve the overflow into a new ticket" toTicketsSkillMd;
-    assert pkgs.lib.hasInfix "genuinely cannot finish without it" toTicketsSkillMd;
-    assert pkgs.lib.hasInfix "never layer-only" toTicketsSkillMd;
-    assert pkgs.lib.hasInfix "route it ready-for-human at slicing time" toTicketsSkillMd;
-    assert pkgs.lib.hasInfix "MUST carry the ready-for-agent marker" toTicketsSkillMd;
-    assert pkgs.lib.hasInfix "gh issue create --label ready-for-agent" toTicketsSkillMd;
-    # wayfinder and to-spec carry the integration-branch patch.
-    assert pkgs.lib.hasInfix "git push origin integration/<slug>:integration/<slug>" (
-      builtins.readFile (default.config.programs.pi-coding-agent.skills.wayfinder + "/SKILL.md")
-    );
-    assert pkgs.lib.hasInfix "mention that same branch in the spec issue body" (
-      builtins.readFile (default.config.programs.pi-coding-agent.skills.to-spec + "/SKILL.md")
-    );
     # ponytail: assert required/excluded skills only; upstream additions must not block input updates.
     assert !(default.config.programs.pi-coding-agent.skills ? tuxedo-todo);
     assert !(default.config.programs.pi-coding-agent.skills ? design-an-interface);

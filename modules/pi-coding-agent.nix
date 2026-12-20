@@ -21,17 +21,6 @@ let
       builtins.readDir ../config/skills
     )
   );
-  grillingStopInstruction = "Stop asking questions when we reach a shared understanding and big decision was already made, because relatively smaller decisions would automatically derive.";
-  toTicketsGranularityInstruction = "A ticket carries exactly ONE acceptance criterion — one behavior provable by a single focused test or runnable check. If a draft lists multiple checkable criteria, split it during slicing; the first ticket may carry the shared setup the others block on. When a ticket grows beyond one criterion during implementation or review, never grow its scope: carve the overflow into a new ticket — blocking this one only when it genuinely cannot finish without it, otherwise independent. Every ticket stays vertical: green and demoable alone, never layer-only. Chain tickets only on genuine interface or data dependency, never for ordering convenience. A criterion whose evidence needs human eyes, external systems, or secrets is not an agent ticket — route it ready-for-human at slicing time. Every agent ticket you publish MUST carry the ready-for-agent marker, applied at creation, because the drain watchdog and executor pick up ONLY tickets that carry it (an unmarked ticket is never worked). Use the form the repo has agreed on (docs/agents/triage-labels.md or the tracker conventions: label, tag or status); when nothing is agreed, prefer the tracker label (GitHub: gh issue create --label ready-for-agent, or gh issue edit <n> --add-label ready-for-agent right after); if the tracker cannot label, fall back to any equivalent marker (status field, title prefix, or a line in the body) and say which. After publishing, verify each ticket shows the marker. Tickets routed ready-for-human get that marker instead, never both.";
-  wayfinderIntegrationBranchInstruction = "When the map is created, also create a LOCAL branch integration/<slug-of-map-title> (slug: lowercase, words joined by -, short) from origin/<default-branch> with git branch --no-track integration/<slug> origin/<default-branch>. When the map is published as a ticket, publish that branch with an explicit refspec: git push origin integration/<slug>:integration/<slug> (never a bare git push). Mention the branch name in the map issue body.";
-  toSpecIntegrationBranchInstruction = "If the source map already names an integration branch, mention that same branch in the spec issue body and create nothing. Otherwise create integration/<slug-of-spec-title> (slug: lowercase, words joined by -, short) locally from origin/<default-branch> with git branch --no-track integration/<slug> origin/<default-branch>, and mention it in the spec issue body. Never push with a bare git push; use an explicit refspec integration/<slug>:integration/<slug>.";
-  appendMattSkillInstruction =
-    name: source: instruction:
-    pkgs.runCommand "mattpocock-skill-${name}" { } ''
-      cp -R ${source} "$out"
-      chmod -R u+w "$out"
-      printf '\n%s\n' ${lib.escapeShellArg instruction} >> "$out/SKILL.md"
-    '';
   mattSkills = {
     ask-matt = mattpocock-skills + "/skills/engineering/ask-matt";
     code-review = mattpocock-skills + "/skills/engineering/code-review";
@@ -76,22 +65,6 @@ let
         "$out/SKILL.md"
       printf '\n%s\n' ${lib.escapeShellArg pickUiLibraryAutoInstruction} >> "$out/SKILL.md"
     '';
-  };
-  patchedMattSkills = mattSkills // {
-    # ponytail: v1.2 grilling uses frontier rounds; keep local stop patch disabled.
-    # grilling = appendMattSkillInstruction "grilling" mattSkills.grilling grillingStopInstruction;
-    # Granularity cap: one acceptance criterion per ticket; overflow becomes a
-    # new ticket, blocking only when it truly gates this ticket.
-    to-tickets =
-      appendMattSkillInstruction "to-tickets" mattSkills.to-tickets
-        toTicketsGranularityInstruction;
-    # Integration branch is planned at map/spec time; the executor reuses it.
-    wayfinder =
-      appendMattSkillInstruction "wayfinder" mattSkills.wayfinder
-        wayfinderIntegrationBranchInstruction;
-    to-spec =
-      appendMattSkillInstruction "to-spec" mattSkills.to-spec
-        toSpecIntegrationBranchInstruction;
   };
   planningPrompts = pkgs.symlinkJoin {
     name = "pi-planning-prompts";
@@ -1075,7 +1048,7 @@ in
           project-mcp-json = lib.mkDefault ../config/extensions/project-mcp-json;
         })
       ];
-      skills = lib.mapAttrs (_: lib.mkDefault) (repoSkills // patchedMattSkills // emilSkills);
+      skills = lib.mapAttrs (_: lib.mkDefault) (repoSkills // mattSkills // emilSkills);
     };
 
     home.file = lib.mkIf cfg.enable {
