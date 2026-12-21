@@ -2543,7 +2543,7 @@ in
           ${./config/prompts}/executor.md
         grep -F 'Merger `BLOCKED` → guarded reset, ticket `BLOCKED`' \
           ${./config/prompts}/executor.md
-        grep -F '`ready-for-human` whenever a human action or decision is required (low-tolerance handoff, split-depth cap, no strictly smaller scope, merger `BLOCKED`, an implementer or reviewer malformed or missing verdict, any other implementer `BLOCKED`)' \
+        grep -F '`ready-for-human` whenever a human action or decision is required (ambiguous-ticket handoff, split-depth cap, no strictly smaller scope, merger `BLOCKED`, an implementer or reviewer malformed or missing verdict, any other implementer `BLOCKED`)' \
           ${./config/prompts}/executor.md
         grep -F 'a `SPLIT_WAITING` origin whose SPLIT child has closed is a candidate' \
           ${./config/prompts}/executor.md

@@ -525,7 +525,7 @@ export function buildNudgeText(p: { target: string | null; pickable: number; che
 	return [
 		`drain-watchdog: unattended run on ${target}; you are idle with ${p.pickable} pickable ticket(s) in the watchdog ticket tree. Do not ask the user — continue the drain flow you are running now. Work in parallel, not one ticket at a time: read the frontier fresh and, while slots are free (PARALLEL_WIDTH = ${p.maxParallel ?? MAX_LIVE_CHILDREN}; the watchdog hard-blocks a live child beyond that), start independent pickable tickets, each in its own worktree. All work merges into the target's integration/<slug> branch, so parallel tickets stay close to the same base and conflicts stay small.`,
 		`Do not implement a ticket yourself: stay source-read-only and implement only what each ticket asks, as child agents. Fresh implementer in the ticket's worktree, then you run ${checkClause}. Spawn a standards-reviewer or deep-reviewer only when the ticket itself asks for a standards review, deep review, or security check; the watchdog run adds no review gates of its own, and coding standards, linter strictness, and review depth are the ticket's and the operator's concern. A FAIL goes back to a fresh implementer with the findings pointer. The pipelines of different tickets overlap: when one ticket's child finishes, advance that ticket at once and keep the other tickets' implementers (and any requested reviewers) running; never wait for one ticket's whole pipeline before starting the next ticket's.`,
-		"Ambiguous or product-question tickets, and low-tolerance work (auth/authz, secrets/credentials, DB migrations, public API contracts, money/billing, data deletion, irreversible operations), must leave the tree through watchdog_handoff (limbo, human review) instead of waiting; finished tickets go through watchdog_complete.",
+		"Ambiguous or product-question tickets must leave the tree through watchdog_handoff (limbo, human review) instead of waiting; finished tickets go through watchdog_complete.",
 		ROLE_MODEL_RULE,
 		SYNC_REMINDER,
 		"When no pickable ticket is left and no child is running, finish any closing steps (merge, PR, cleanup), then call watchdog_done; do not open new work.",
@@ -1683,7 +1683,7 @@ export default function watchdogExtension(pi: ExtensionAPI) {
 		description: `Put a ticket in limbo (needs human review) with a reason; its dependents stay blocked and the watchdog keeps going with the next pickable ticket. Counts as watchdog progress. Main session only. ${SYNC_REMINDER}`,
 		promptSnippet: "Move a ticket to limbo (human review) with a reason; the run continues with the next pickable ticket",
 		promptGuidelines: [
-			"Hand low-tolerance work (auth/authz, secrets/credentials, DB migrations, public API contracts, money/billing, data deletion, irreversible operations) and ambiguous or blocked tickets through watchdog_handoff BEFORE claiming the ticket.",
+			"Hand ambiguous or blocked tickets through watchdog_handoff BEFORE claiming the ticket.",
 			SYNC_REMINDER,
 		],
 		parameters: Type.Object({
