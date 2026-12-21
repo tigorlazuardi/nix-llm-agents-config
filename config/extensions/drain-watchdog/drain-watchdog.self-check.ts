@@ -782,7 +782,8 @@ assert(!buildNudgeText({ target: "T", pickable: 0 }).includes(ROLE_MODEL_RULE), 
 assert(buildNudgeText({ target: null, pickable: 1 }).includes("the accepted tickets"));
 assert(buildNudgeText({ target: "T", pickable: 1, checkCommand: "make test" }).includes("`make test` exactly as written"), "nudge carries the operator checkCommand");
 assert(buildNudgeText({ target: "T", pickable: 1 }).includes("the exact checkCommand") && !buildNudgeText({ target: "T", pickable: 1 }).includes("exactly as written"), "no checkCommand: neutral wording");
-assert(nudge.includes("Do not implement a ticket yourself") && nudge.includes("standards-reviewer") && nudge.includes("deep-reviewer") && nudge.includes("overlap"), "nudge demands the per-ticket implementer/reviewer pipeline, overlapping across tickets");
+assert(nudge.includes("Do not implement a ticket yourself") && nudge.includes("implement only what each ticket asks") && nudge.includes("overlap"), "nudge demands the per-ticket implementer pipeline, overlapping across tickets");
+assert(nudge.includes("only when the ticket itself asks for a standards review, deep review, or security check") && !nudge.includes("supervise") && !nudge.includes("then fresh standards-reviewer"), "nudge adds no review gates of its own: reviewers only when the ticket asks");
 
 // Restore: latest valid entry wins, garbage never half-applies.
 assert.equal(restoreDrainState([]), null);

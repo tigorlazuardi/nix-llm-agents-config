@@ -2405,7 +2405,7 @@ in
           ${./config/prompts}/executor.md
         grep -F 'relaxes the single-writer-across-session rule of `/supervise` (which stays unchanged) to **one writer per worktree**' \
           ${./config/prompts}/executor.md
-        grep -F 'every ticket passes its own standards review, executor-run check, and spec review before it may merge' \
+        grep -F 'The ticket defines its own gates; the executor adds none' \
           ${./config/prompts}/executor.md
         grep -F 'No end-of-run review of the integration branch exists' \
           ${./config/prompts}/executor.md
