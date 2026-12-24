@@ -5,6 +5,8 @@ import { join } from "node:path";
 import { matchesAllowed } from "./cd-guard.ts";
 import bashLoopGuard, { findUntilLoop, inspectCommand } from "./index.ts";
 
+process.env.PI_CD_GUARD = "1"; // cd guard is off by default; self-check exercises it
+
 // --- until-loops are always blocked (rule 1) --------------------------------
 for (const command of [
 	"until grep -q ready log; do sleep 1; done",

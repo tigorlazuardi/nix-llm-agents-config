@@ -328,6 +328,9 @@ async function checkCd(command: string, ctx: PromptContext, granted: Set<string>
 	}
 }
 
+// cd guard disabled by default (user request); set PI_CD_GUARD=1 to re-enable.
+const cdGuardEnabled = () => process.env.PI_CD_GUARD === "1";
+
 export default function (pi: ExtensionAPI) {
 	const granted = new Set<string>();
 	pi.on("tool_call", async (event, ctx) => {
@@ -344,6 +347,7 @@ export default function (pi: ExtensionAPI) {
 			return;
 		}
 		if (finding.blocked) return { block: true, reason: blockReason(finding) };
+		if (!cdGuardEnabled()) return;
 		return checkCd(command, ctx as unknown as PromptContext, granted);
 	});
 }
